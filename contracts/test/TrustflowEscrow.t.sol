@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import { TrustflowEscrow } from "../src/TrustflowEscrow.sol";
+
+interface Vm {
+    function prank(address sender) external;
+    function expectRevert(bytes4 revertData) external;
+}
+
+contract MockUSDC is ERC20 {
+    constructor() ERC20("Mock USDC", "mUSDC") { }
+
+    function decimals() public pure override returns (uint8) {
+        return 6;
+    }
+
+    function mint(address account, uint256 amount) external {
+        _mint(account, amount);
+    }
+}
+
+contract FeeOnTransferToken is ERC20 {
+    constructor() ERC20("Fee Token", "FEE") { }
+
+    function mint(address account, uint256 amount) external {
+        _mint(account, amount);
+    }
+
+    function _update(address from, address to, uint256 value) internal override {
+        if (from == address(0) || to == address(0) || value < 100) {
+            super._update(from, to, value);
+            return;
+        }
+
+        uint256 fee = value / 100;
+        super._update(from, to, value - fee);
+        super._update(from, address(0), fee);
+    }
+}
+
+contract ReentrantToken is ERC20 {
+    address private _escrowAddress;
+    uint256 private _escrowId;
+    uint256 private _targetMilestoneId;
+    bool private _attackArmed;
+
+    bool public reentrySucceeded;
+
+    constructor() ERC20("Reentrant Token", "REENT") { }
+
+    function mintToSelf(uint256 amount) external {
+        _mint(address(this), amount);
+    }
+
+    function approveEscrow(address escrowAddress, uint256 amount) external {
+        _approve(address(this), escrowAddress, amount);
+    }
+
+    function createEscrow(
+        TrustflowEscrow escrow,
+        address freelancer,
+        TrustflowEscrow.MilestoneInput[] calldata milestones
+    ) external returns (uint256) {
+        return escrow.createEscrow(freelancer, keccak256("reentrancy test"), milestones);
+    }
+
+    function fundEscrow(TrustflowEscrow escrow, uint256 escrowId) external {
+        escrow.fundEscrow(escrowId);
+    }
+
+    function approveMilestone(TrustflowEscrow escrow, uint256 escrowId, uint256 milestoneId)
+        external
+    {
+        escrow.approveMilestone(escrowId, milestoneId);
+    }
+
+    function armReentry(address escrowAddress, uint256 escrowId, uint256 milestoneId) external {
+        _escrowAddress = escrowAddress;
+        _escrowId = escrowId;
+        _targetMilestoneId = milestoneId;
+        _attackArmed = true;
+        reentrySucceeded = false;
+    }
+
+    function _update(address from, address to, uint256 value) internal override {
+        super._update(from, to, value);
+
+        if (_attackArmed && from == _escrowAddress) {
+            _attackArmed = false;
+            (reentrySucceeded,) = _escrowAddress.call(
+                abi.encodeWithSelector(
+                    TrustflowEscrow.approveMilestone.selector, _escrowId, _targetMilestoneId
+                )
+            );
+        }
+    }
+}
+
+contract TrustflowEscrowTest {
+    Vm private constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+
+    address private constant CLIENT = address(0x1001);
+    address private constant FREELANCER = address(0x2002);
+    address private constant OUTSIDER = address(0x3003);
+
+    uint256 private constant FIRST_AMOUNT = 60e6;
+    uint256 private constant SECOND_AMOUNT = 40e6;
+    uint256 private constant TOTAL_AMOUNT = FIRST_AMOUNT + SECOND_AMOUNT;
+
+    MockUSDC private token;
+    TrustflowEscrow private escrow;
+
+    function setUp() public {
+        token = new MockUSDC();
+        escrow = new TrustflowEscrow(token);
+        token.mint(CLIENT, TOTAL_AMOUNT * 5);
+
+        vm.prank(CLIENT);
+        token.approve(address(escrow), type(uint256).max);
+    }
+
+    function testCreateFundSubmitAndApprovePaysExactlyOnce() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("first delivery"));
+
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, 0);
+
+        TrustflowEscrow.Milestone memory milestone = escrow.getMilestone(escrowId, 0);
+        TrustflowEscrow.Escrow memory summary = escrow.getEscrow(escrowId);
+
+        require(milestone.status == TrustflowEscrow.MilestoneStatus.Paid, "not paid");
+        require(token.balanceOf(FREELANCER) == FIRST_AMOUNT, "wrong freelancer payment");
+        require(summary.releasedAmount == FIRST_AMOUNT, "wrong released accounting");
+        require(summary.unresolvedMilestones == 1, "wrong unresolved count");
+
+        vm.expectRevert(TrustflowEscrow.InvalidMilestoneState.selector);
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, 0);
+
+        require(token.balanceOf(FREELANCER) == FIRST_AMOUNT, "paid twice");
+    }
+
+    function testOnlyFreelancerCanSubmitAndOnlyClientCanApprove() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(OUTSIDER);
+        escrow.submitMilestone(escrowId, 0, keccak256("delivery"));
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("delivery"));
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(FREELANCER);
+        escrow.approveMilestone(escrowId, 0);
+    }
+
+    function testOnlyClientCanFund() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(OUTSIDER);
+        escrow.fundEscrow(escrowId);
+
+        _fund(escrowId);
+        require(token.balanceOf(address(escrow)) == TOTAL_AMOUNT, "not fully funded");
+    }
+
+    function testRefundRequiresOtherPartyAndReturnsOnlyMilestoneAmount() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("first delivery"));
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0);
+
+        vm.expectRevert(TrustflowEscrow.RefundProposerCannotConfirm.selector);
+        vm.prank(CLIENT);
+        escrow.confirmRefund(escrowId, 0);
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(OUTSIDER);
+        escrow.confirmRefund(escrowId, 0);
+
+        vm.prank(FREELANCER);
+        escrow.confirmRefund(escrowId, 0);
+
+        TrustflowEscrow.Milestone memory milestone = escrow.getMilestone(escrowId, 0);
+        TrustflowEscrow.Escrow memory summary = escrow.getEscrow(escrowId);
+
+        require(milestone.status == TrustflowEscrow.MilestoneStatus.Refunded, "not refunded");
+        require(
+            token.balanceOf(CLIENT) == TOTAL_AMOUNT * 5 - TOTAL_AMOUNT + FIRST_AMOUNT,
+            "wrong refund"
+        );
+        require(summary.refundedAmount == FIRST_AMOUNT, "wrong refund accounting");
+        require(summary.releasedAmount == 0, "unexpected release");
+    }
+
+    function testProposerCanCancelRefundAndRestoreSubmittedStatus() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("first delivery"));
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0);
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(FREELANCER);
+        escrow.cancelRefundProposal(escrowId, 0);
+
+        vm.prank(CLIENT);
+        escrow.cancelRefundProposal(escrowId, 0);
+
+        TrustflowEscrow.Milestone memory milestone = escrow.getMilestone(escrowId, 0);
+        require(
+            milestone.status == TrustflowEscrow.MilestoneStatus.Submitted,
+            "submitted status not restored"
+        );
+
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, 0);
+        require(token.balanceOf(FREELANCER) == FIRST_AMOUNT, "approval did not pay");
+    }
+
+    function testPaidMilestoneCannotBeRefunded() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("first delivery"));
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, 0);
+
+        vm.expectRevert(TrustflowEscrow.InvalidMilestoneState.selector);
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0);
+    }
+
+    function testAllRefundedMilestonesCancelEscrow() public {
+        TrustflowEscrow.MilestoneInput[] memory milestones = new TrustflowEscrow.MilestoneInput[](1);
+        milestones[0] = TrustflowEscrow.MilestoneInput({
+            amount: TOTAL_AMOUNT, deadline: uint64(block.timestamp + 1 days)
+        });
+
+        vm.prank(CLIENT);
+        uint256 escrowId =
+            escrow.createEscrow(FREELANCER, keccak256("single milestone"), milestones);
+        _fund(escrowId);
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0);
+        vm.prank(FREELANCER);
+        escrow.confirmRefund(escrowId, 0);
+
+        TrustflowEscrow.Escrow memory summary = escrow.getEscrow(escrowId);
+        require(summary.status == TrustflowEscrow.EscrowStatus.Cancelled, "not cancelled");
+        require(token.balanceOf(address(escrow)) == 0, "funds remain");
+    }
+
+    function testFeeOnTransferTokenFundingRevertsAtomically() public {
+        FeeOnTransferToken feeToken = new FeeOnTransferToken();
+        TrustflowEscrow feeEscrow = new TrustflowEscrow(feeToken);
+        feeToken.mint(CLIENT, 10_000);
+
+        vm.prank(CLIENT);
+        feeToken.approve(address(feeEscrow), 10_000);
+
+        TrustflowEscrow.MilestoneInput[] memory milestones = new TrustflowEscrow.MilestoneInput[](1);
+        milestones[0] = TrustflowEscrow.MilestoneInput({
+            amount: 10_000, deadline: uint64(block.timestamp + 1 days)
+        });
+
+        vm.prank(CLIENT);
+        uint256 escrowId = feeEscrow.createEscrow(FREELANCER, keccak256("fee token"), milestones);
+
+        vm.expectRevert(TrustflowEscrow.IncorrectFundingAmount.selector);
+        vm.prank(CLIENT);
+        feeEscrow.fundEscrow(escrowId);
+
+        TrustflowEscrow.Escrow memory summary = feeEscrow.getEscrow(escrowId);
+        require(summary.status == TrustflowEscrow.EscrowStatus.Created, "funding state persisted");
+        require(feeToken.balanceOf(CLIENT) == 10_000, "failed transfer was not reverted");
+        require(feeToken.balanceOf(address(feeEscrow)) == 0, "escrow kept partial funds");
+    }
+
+    function testReentrantTokenCannotApproveAnotherMilestone() public {
+        ReentrantToken reentrantToken = new ReentrantToken();
+        TrustflowEscrow reentrantEscrow = new TrustflowEscrow(reentrantToken);
+        reentrantToken.mintToSelf(TOTAL_AMOUNT);
+        reentrantToken.approveEscrow(address(reentrantEscrow), TOTAL_AMOUNT);
+
+        TrustflowEscrow.MilestoneInput[] memory milestones = new TrustflowEscrow.MilestoneInput[](2);
+        milestones[0] = TrustflowEscrow.MilestoneInput({
+            amount: FIRST_AMOUNT, deadline: uint64(block.timestamp + 1 days)
+        });
+        milestones[1] = TrustflowEscrow.MilestoneInput({
+            amount: SECOND_AMOUNT, deadline: uint64(block.timestamp + 2 days)
+        });
+        uint256 escrowId = reentrantToken.createEscrow(reentrantEscrow, FREELANCER, milestones);
+        reentrantToken.fundEscrow(reentrantEscrow, escrowId);
+
+        vm.prank(FREELANCER);
+        reentrantEscrow.submitMilestone(escrowId, 0, keccak256("first delivery"));
+        vm.prank(FREELANCER);
+        reentrantEscrow.submitMilestone(escrowId, 1, keccak256("second delivery"));
+
+        reentrantToken.armReentry(address(reentrantEscrow), escrowId, 1);
+        reentrantToken.approveMilestone(reentrantEscrow, escrowId, 0);
+
+        require(!reentrantToken.reentrySucceeded(), "reentrant approval succeeded");
+        require(
+            reentrantToken.balanceOf(FREELANCER) == FIRST_AMOUNT,
+            "reentry caused an additional payment"
+        );
+        require(
+            reentrantEscrow.getMilestone(escrowId, 1).status
+                == TrustflowEscrow.MilestoneStatus.Submitted,
+            "reentry changed the second milestone"
+        );
+    }
+
+    function testRejectsUnorderedMilestoneDeadlines() public {
+        TrustflowEscrow.MilestoneInput[] memory milestones = new TrustflowEscrow.MilestoneInput[](2);
+        milestones[0] = TrustflowEscrow.MilestoneInput({
+            amount: FIRST_AMOUNT, deadline: uint64(block.timestamp + 2 days)
+        });
+        milestones[1] = TrustflowEscrow.MilestoneInput({
+            amount: SECOND_AMOUNT, deadline: uint64(block.timestamp + 1 days)
+        });
+
+        vm.expectRevert(TrustflowEscrow.InvalidMilestoneOrder.selector);
+        vm.prank(CLIENT);
+        escrow.createEscrow(FREELANCER, keccak256("unordered"), milestones);
+    }
+
+    function _createTwoMilestoneEscrow() private returns (uint256 escrowId) {
+        TrustflowEscrow.MilestoneInput[] memory milestones = new TrustflowEscrow.MilestoneInput[](2);
+        milestones[0] = TrustflowEscrow.MilestoneInput({
+            amount: FIRST_AMOUNT, deadline: uint64(block.timestamp + 1 days)
+        });
+        milestones[1] = TrustflowEscrow.MilestoneInput({
+            amount: SECOND_AMOUNT, deadline: uint64(block.timestamp + 2 days)
+        });
+
+        vm.prank(CLIENT);
+        escrowId = escrow.createEscrow(FREELANCER, keccak256("two milestones"), milestones);
+    }
+
+    function _fund(uint256 escrowId) private {
+        vm.prank(CLIENT);
+        escrow.fundEscrow(escrowId);
+    }
+}
