@@ -8,7 +8,7 @@ export const metadata = {
 export default function DashboardPage() {
   return (
     <DashboardShell
-      description="A snapshot of your sample workspace"
+      description="Escrow agreements associated with your connected wallet"
       title="Overview"
     >
       <DashboardOverview />

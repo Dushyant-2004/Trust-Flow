@@ -12,6 +12,7 @@ contract TrustflowEscrow is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     uint256 public constant MAX_MILESTONES = 20;
+    uint256 public constant REFUND_PROPOSAL_TIMEOUT = 7 days;
 
     enum EscrowStatus {
         Created,
@@ -57,6 +58,7 @@ contract TrustflowEscrow is ReentrancyGuard {
         address refundProposer;
         MilestoneStatus status;
         MilestoneStatus statusBeforeRefund;
+        uint64 refundProposedAt;
     }
 
     /// @notice The only token this deployment can hold or transfer.
@@ -76,6 +78,7 @@ contract TrustflowEscrow is ReentrancyGuard {
     error InvalidMilestone();
     error InvalidMilestoneAmount();
     error InvalidDeadline();
+    error DeadlinePassed();
     error InvalidMilestoneOrder();
     error InvalidDeliverableRef();
     error InvalidEscrowId();
@@ -83,6 +86,7 @@ contract TrustflowEscrow is ReentrancyGuard {
     error InvalidMilestoneState();
     error Unauthorized();
     error RefundProposerCannotConfirm();
+    error RefundProposalNotExpired();
     error IncorrectFundingAmount();
     error InsufficientEscrowBalance();
 
@@ -116,6 +120,9 @@ contract TrustflowEscrow is ReentrancyGuard {
         uint256 indexed escrowId, uint256 indexed milestoneId, address indexed proposer
     );
     event RefundProposalCancelled(
+        uint256 indexed escrowId, uint256 indexed milestoneId, address indexed proposer
+    );
+    event RefundProposalExpired(
         uint256 indexed escrowId, uint256 indexed milestoneId, address indexed proposer
     );
     event MilestoneRefunded(
@@ -190,7 +197,8 @@ contract TrustflowEscrow is ReentrancyGuard {
                 deliverableRef: bytes32(0),
                 refundProposer: address(0),
                 status: MilestoneStatus.Pending,
-                statusBeforeRefund: MilestoneStatus.Pending
+                statusBeforeRefund: MilestoneStatus.Pending,
+                refundProposedAt: 0
             });
         }
 
@@ -200,12 +208,13 @@ contract TrustflowEscrow is ReentrancyGuard {
     }
 
     /// @notice Deposits the exact full amount for a created escrow.
-    /// @dev Fee-on-transfer tokens are rejected by checking the received balance delta.
+    /// @dev Must be funded by the earliest milestone deadline. Fee-on-transfer tokens are rejected.
     /// @param escrowId Escrow to fund.
     function fundEscrow(uint256 escrowId) external nonReentrant {
         Escrow storage escrow = _getEscrow(escrowId);
         if (msg.sender != escrow.client) revert Unauthorized();
         if (escrow.status != EscrowStatus.Created) revert InvalidEscrowState();
+        if (block.timestamp > _milestones[escrowId][0].deadline) revert DeadlinePassed();
 
         uint256 amount = escrow.totalAmount;
         uint256 balanceBefore = paymentToken.balanceOf(address(this));
@@ -223,7 +232,7 @@ contract TrustflowEscrow is ReentrancyGuard {
         emit EscrowFunded(escrowId, escrow.client, address(paymentToken), amount);
     }
 
-    /// @notice Submits a deliverable reference for a pending milestone.
+    /// @notice Submits a deliverable reference for a pending milestone by its deadline.
     /// @param escrowId Escrow containing the milestone.
     /// @param milestoneId Zero-based milestone index.
     /// @param deliverableRef_ Off-chain deliverable reference or its content hash.
@@ -237,6 +246,7 @@ contract TrustflowEscrow is ReentrancyGuard {
 
         Milestone storage milestone = _getMilestone(escrowId, escrow, milestoneId);
         if (milestone.status != MilestoneStatus.Pending) revert InvalidMilestoneState();
+        if (block.timestamp > milestone.deadline) revert DeadlinePassed();
 
         milestone.deliverableRef = deliverableRef_;
         milestone.status = MilestoneStatus.Submitted;
@@ -294,6 +304,7 @@ contract TrustflowEscrow is ReentrancyGuard {
         milestone.statusBeforeRefund = milestone.status;
         milestone.status = MilestoneStatus.RefundProposed;
         milestone.refundProposer = msg.sender;
+        milestone.refundProposedAt = uint64(block.timestamp);
 
         emit RefundProposed(escrowId, milestoneId, msg.sender);
     }
@@ -320,6 +331,7 @@ contract TrustflowEscrow is ReentrancyGuard {
 
         milestone.status = MilestoneStatus.Refunded;
         milestone.refundProposer = address(0);
+        milestone.refundProposedAt = 0;
         escrow.refundedAmount += amount;
         escrow.unresolvedMilestones -= 1;
         bool isFinal = _updateFinalStatus(escrow);
@@ -351,8 +363,36 @@ contract TrustflowEscrow is ReentrancyGuard {
 
         milestone.status = milestone.statusBeforeRefund;
         milestone.refundProposer = address(0);
+        milestone.refundProposedAt = 0;
 
         emit RefundProposalCancelled(escrowId, milestoneId, msg.sender);
+    }
+
+    /// @notice Clears a refund proposal that has remained unresolved for seven days.
+    /// @dev Anyone may call this; it restores the prior milestone status and moves no funds.
+    /// @param escrowId Escrow containing the milestone.
+    /// @param milestoneId Zero-based milestone index.
+    function expireRefundProposal(uint256 escrowId, uint256 milestoneId) external {
+        Escrow storage escrow = _getEscrow(escrowId);
+        if (escrow.status != EscrowStatus.Active) revert InvalidEscrowState();
+
+        Milestone storage milestone = _getMilestone(escrowId, escrow, milestoneId);
+        if (milestone.status != MilestoneStatus.RefundProposed) {
+            revert InvalidMilestoneState();
+        }
+        if (
+            block.timestamp
+                < uint256(milestone.refundProposedAt) + REFUND_PROPOSAL_TIMEOUT
+        ) {
+            revert RefundProposalNotExpired();
+        }
+
+        address proposer = milestone.refundProposer;
+        milestone.status = milestone.statusBeforeRefund;
+        milestone.refundProposer = address(0);
+        milestone.refundProposedAt = 0;
+
+        emit RefundProposalExpired(escrowId, milestoneId, proposer);
     }
 
     /// @notice Returns an escrow's summary and accounting values.

@@ -8,7 +8,7 @@ export const metadata = {
 export default function CreateEscrowPage() {
   return (
     <DashboardShell
-      description="Describe the project and divide it into milestones"
+      description="Create an on-chain agreement with a freelancer and milestone terms"
       title="Create escrow"
     >
       <CreateEscrowForm />

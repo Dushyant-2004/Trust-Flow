@@ -1,26 +1,16 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { EscrowDetail } from "@/components/escrow/escrow-detail";
-import { previewProjects } from "@/lib/sample-data";
+import { OnchainEscrowDetail } from "@/components/escrow/onchain-escrow-detail";
 
 type EscrowPageProps = {
   params: Promise<{ id: string }>;
 };
 
-export async function generateStaticParams() {
-  return previewProjects.map((project) => ({ id: project.id }));
-}
-
 async function EscrowContent({ params }: EscrowPageProps) {
   const { id } = await params;
-  const project = previewProjects.find((item) => item.id === id);
-
-  if (!project) {
-    notFound();
-  }
-
-  return <EscrowDetail project={project} />;
+  if (!/^[1-9]\d*$/.test(id)) notFound();
+  return <OnchainEscrowDetail escrowId={id} />;
 }
 
 function EscrowDetailFallback() {
@@ -53,7 +43,7 @@ function EscrowDetailFallback() {
 export default function EscrowPage({ params }: EscrowPageProps) {
   return (
     <DashboardShell
-      description="Milestones, participants, and sample project activity"
+      description="Read agreement terms and milestone status from Arbitrum Sepolia"
       title="Escrow details"
     >
       <Suspense fallback={<EscrowDetailFallback />}>

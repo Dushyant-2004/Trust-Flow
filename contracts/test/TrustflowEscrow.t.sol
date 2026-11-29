@@ -7,6 +7,7 @@ import { TrustflowEscrow } from "../src/TrustflowEscrow.sol";
 interface Vm {
     function prank(address sender) external;
     function expectRevert(bytes4 revertData) external;
+    function warp(uint256 timestamp) external;
 }
 
 contract MockUSDC is ERC20 {
@@ -173,6 +174,87 @@ contract TrustflowEscrowTest {
         require(token.balanceOf(address(escrow)) == TOTAL_AMOUNT, "not fully funded");
     }
 
+    function testCannotFundAfterEarliestMilestoneDeadline() public {
+        uint256 firstDeadline = block.timestamp + 1 days;
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        vm.warp(firstDeadline + 1);
+
+        vm.expectRevert(TrustflowEscrow.DeadlinePassed.selector);
+        vm.prank(CLIENT);
+        escrow.fundEscrow(escrowId);
+
+        TrustflowEscrow.Escrow memory summary = escrow.getEscrow(escrowId);
+        require(summary.status == TrustflowEscrow.EscrowStatus.Created, "funding state persisted");
+        require(summary.fundedAmount == 0, "funding amount persisted");
+        require(token.balanceOf(address(escrow)) == 0, "tokens transferred");
+    }
+
+    function testCannotSubmitMilestoneAfterItsDeadline() public {
+        uint64 deadline = uint64(block.timestamp + 1 days);
+        TrustflowEscrow.MilestoneInput[] memory milestones =
+            new TrustflowEscrow.MilestoneInput[](1);
+        milestones[0] = TrustflowEscrow.MilestoneInput({ amount: TOTAL_AMOUNT, deadline: deadline });
+
+        vm.prank(CLIENT);
+        uint256 escrowId = escrow.createEscrow(FREELANCER, keccak256("late submission"), milestones);
+        _fund(escrowId);
+        vm.warp(uint256(deadline) + 1);
+
+        vm.expectRevert(TrustflowEscrow.DeadlinePassed.selector);
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("late delivery"));
+
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Pending,
+            "late submission changed status"
+        );
+    }
+
+    function testFundingAndSubmissionAreAllowedAtDeadline() public {
+        uint64 deadline = uint64(block.timestamp + 1 days);
+        TrustflowEscrow.MilestoneInput[] memory milestones =
+            new TrustflowEscrow.MilestoneInput[](1);
+        milestones[0] = TrustflowEscrow.MilestoneInput({ amount: TOTAL_AMOUNT, deadline: deadline });
+
+        vm.prank(CLIENT);
+        uint256 escrowId =
+            escrow.createEscrow(FREELANCER, keccak256("deadline boundary"), milestones);
+        vm.warp(deadline);
+
+        _fund(escrowId);
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("on-time delivery"));
+
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Submitted,
+            "deadline boundary should be inclusive"
+        );
+    }
+
+    function testTimelySubmissionCanBeApprovedAfterItsDeadline() public {
+        uint64 deadline = uint64(block.timestamp + 1 days);
+        TrustflowEscrow.MilestoneInput[] memory milestones =
+            new TrustflowEscrow.MilestoneInput[](1);
+        milestones[0] = TrustflowEscrow.MilestoneInput({ amount: TOTAL_AMOUNT, deadline: deadline });
+
+        vm.prank(CLIENT);
+        uint256 escrowId =
+            escrow.createEscrow(FREELANCER, keccak256("late approval"), milestones);
+        _fund(escrowId);
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("on-time delivery"));
+        vm.warp(uint256(deadline) + 1);
+
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, 0);
+
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Paid,
+            "timely submission not payable after deadline"
+        );
+        require(token.balanceOf(FREELANCER) == TOTAL_AMOUNT, "wrong freelancer payment");
+    }
+
     function testRefundRequiresOtherPartyAndReturnsOnlyMilestoneAmount() public {
         uint256 escrowId = _createTwoMilestoneEscrow();
         _fund(escrowId);
@@ -231,6 +313,44 @@ contract TrustflowEscrowTest {
         vm.prank(CLIENT);
         escrow.approveMilestone(escrowId, 0);
         require(token.balanceOf(FREELANCER) == FIRST_AMOUNT, "approval did not pay");
+    }
+
+    function testAnyoneCanExpireRefundProposalsAndRestorePreviousStatus() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 1, keccak256("second delivery"));
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0);
+        vm.prank(FREELANCER);
+        escrow.proposeRefund(escrowId, 1);
+
+        vm.expectRevert(TrustflowEscrow.RefundProposalNotExpired.selector);
+        vm.prank(OUTSIDER);
+        escrow.expireRefundProposal(escrowId, 0);
+
+        vm.warp(block.timestamp + escrow.REFUND_PROPOSAL_TIMEOUT());
+        vm.prank(OUTSIDER);
+        escrow.expireRefundProposal(escrowId, 0);
+        vm.prank(OUTSIDER);
+        escrow.expireRefundProposal(escrowId, 1);
+
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Pending,
+            "pending state not restored"
+        );
+        require(
+            escrow.getMilestone(escrowId, 1).status == TrustflowEscrow.MilestoneStatus.Submitted,
+            "submitted state not restored"
+        );
+        require(token.balanceOf(address(escrow)) == TOTAL_AMOUNT, "proposal expiry moved funds");
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0);
+        vm.expectRevert(TrustflowEscrow.RefundProposalNotExpired.selector);
+        vm.prank(OUTSIDER);
+        escrow.expireRefundProposal(escrowId, 0);
     }
 
     function testPaidMilestoneCannotBeRefunded() public {

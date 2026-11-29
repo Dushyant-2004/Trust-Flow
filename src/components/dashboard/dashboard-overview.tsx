@@ -1,332 +1,231 @@
 "use client";
 
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowDownLeft,
-  ArrowRight,
-  ArrowUpRight,
-  Check,
-  Clock3,
-  FileCheck2,
-  FolderKanban,
-  Search,
-  ShieldCheck,
-  WalletCards,
-  X,
-} from "lucide-react";
 import { useMemo, useState } from "react";
-import { previewActivity, previewProjects } from "@/lib/sample-data";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { Search, WalletCards } from "lucide-react";
+import { useAccount } from "wagmi";
+import { getEscrowStatus, formatTokenAmount, shortenHash } from "@/lib/web3/escrow-format";
+import {
+  trustflowContractAddress,
+  trustflowContractError,
+} from "@/lib/web3/trustflow-contract-config";
+import { usePaymentToken, useUserEscrows } from "@/lib/web3/use-trustflow-contract";
 
-const metrics = [
-  {
-    label: "Total funds in escrow",
-    value: "$17,200",
-    helper: "3 active sample projects",
-    icon: WalletCards,
-    tone: "text-blue-200 bg-blue-400/10",
-  },
-  {
-    label: "Active projects",
-    value: "3",
-    helper: "Across 3 clients",
-    icon: FolderKanban,
-    tone: "text-violet-200 bg-violet-400/10",
-  },
-  {
-    label: "Completed projects",
-    value: "1",
-    helper: "In this sample workspace",
-    icon: Check,
-    tone: "text-emerald-200 bg-emerald-400/10",
-  },
-  {
-    label: "Pending approvals",
-    value: "1",
-    helper: "Sample milestone review",
-    icon: Clock3,
-    tone: "text-amber-100 bg-amber-300/10",
-  },
-];
-
-const activityIcons = {
-  review: Clock3,
-  complete: Check,
-  created: FileCheck2,
-};
-
-const currency = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 0,
-});
+const statusOptions = ["All statuses", "Created", "Active", "Completed", "Cancelled"];
 
 export function DashboardOverview() {
+  const account = useAccount();
+  const { escrows, isLoading, isError, error, refetch } = useUserEscrows();
+  const paymentToken = usePaymentToken();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All statuses");
 
-  const filteredProjects = useMemo(() => {
+  const filteredEscrows = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return previewProjects.filter((project) => {
+    return escrows.filter((escrow) => {
       const matchesQuery =
-        normalizedQuery.length === 0 ||
-        [project.title, project.client, project.freelancer].some((value) =>
-          value.toLowerCase().includes(normalizedQuery),
-        );
+        !normalizedQuery ||
+        escrow.id.toString().includes(normalizedQuery) ||
+        escrow.client.toLowerCase().includes(normalizedQuery) ||
+        escrow.freelancer.toLowerCase().includes(normalizedQuery) ||
+        escrow.projectRef.toLowerCase().includes(normalizedQuery);
       const matchesStatus =
-        statusFilter === "All statuses" || project.status === statusFilter;
+        statusFilter === "All statuses" ||
+        getEscrowStatus(escrow.status) === statusFilter;
       return matchesQuery && matchesStatus;
     });
-  }, [query, statusFilter]);
+  }, [escrows, query, statusFilter]);
 
-  const clearFilters = () => {
-    setQuery("");
-    setStatusFilter("All statuses");
-  };
+  const totalLocked = escrows.reduce(
+    (total, escrow) =>
+      total + escrow.fundedAmount - escrow.releasedAmount - escrow.refundedAmount,
+    BigInt(0),
+  );
+  const activeEscrows = escrows.filter((escrow) => escrow.status === 1).length;
+  const completedEscrows = escrows.filter((escrow) => escrow.status === 2).length;
+  const pendingApprovals = escrows.reduce(
+    (total, escrow) =>
+      total + escrow.milestones.filter((milestone) => milestone?.status === "success" && milestone.result.status === 1).length,
+    0,
+  );
+
+  if (trustflowContractError || !trustflowContractAddress) {
+    return (
+      <div className="rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-5 text-sm leading-6 text-amber-100" role="alert">
+        {trustflowContractError ??
+          "The deployed escrow address is not configured. Set NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS in .env.local, then restart Next.js."}
+      </div>
+    );
+  }
+
+  if (!account.isConnected) {
+    return (
+      <div className="surface-card rounded-2xl px-6 py-12 text-center">
+        <WalletCards aria-hidden="true" className="mx-auto size-8 text-indigo-200" />
+        <h2 className="mt-4 text-lg font-semibold text-white">Connect your wallet</h2>
+        <p className="mt-2 text-sm text-slate-400">
+          Connect the client or freelancer wallet to load its escrow records from Arbitrum Sepolia.
+        </p>
+      </div>
+    );
+  }
+
+  if (isLoading || paymentToken.isLoading) {
+    return (
+      <div aria-busy="true" className="surface-card animate-pulse rounded-2xl p-8 text-sm text-slate-300" role="status">
+        Loading escrow records from Arbitrum Sepolia…
+      </div>
+    );
+  }
+
+  if (isError || paymentToken.isError) {
+    return (
+      <div className="rounded-2xl border border-rose-300/20 bg-rose-300/[0.05] p-5 text-sm text-rose-100" role="alert">
+        <p>Could not load escrow records from the configured contract.</p>
+        {error instanceof Error && <p className="mt-2 text-xs">{error.message}</p>}
+        <button
+          className="mt-4 rounded-lg border border-rose-100/20 px-3 py-2 text-xs font-medium hover:bg-rose-100/[0.05]"
+          onClick={() => void refetch()}
+          type="button"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  const metrics = [
+    {
+      label: "Funds currently locked",
+      value:
+        paymentToken.decimals === undefined
+          ? "—"
+          : `${formatTokenAmount(totalLocked, paymentToken.decimals)} ${paymentToken.symbol ?? ""}`,
+    },
+    { label: "Active escrows", value: String(activeEscrows) },
+    { label: "Completed escrows", value: String(completedEscrows) },
+    { label: "Milestones awaiting approval", value: String(pendingApprovals) },
+  ];
 
   return (
     <div className="space-y-8">
-      <section aria-label="Sample workspace summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map(({ label, value, helper, icon: Icon, tone }) => (
-          <div className="surface-card rounded-2xl p-4 sm:p-5" key={label}>
-            <div className="flex items-start justify-between gap-3">
-              <p className="text-sm font-medium text-slate-300">{label}</p>
-              <span className={`flex size-9 items-center justify-center rounded-xl ${tone}`}>
-                <Icon aria-hidden="true" className="size-[17px]" />
-              </span>
-            </div>
-            <p className="mt-4 text-3xl font-semibold tracking-tight text-white">
-              {value}
-              {label === "Total funds in escrow" && (
-                <span className="ml-1.5 text-sm font-medium text-slate-400">
-                  USDC
-                </span>
-              )}
+      <section aria-label="On-chain account summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {metrics.map((metric) => (
+          <div className="surface-card rounded-2xl p-4 sm:p-5" key={metric.label}>
+            <p className="text-sm font-medium text-slate-300">{metric.label}</p>
+            <p className="mt-4 break-words text-2xl font-semibold tracking-tight text-white">
+              {metric.value}
             </p>
-            <p className="mt-1 text-xs text-slate-400">{helper}</p>
+            <p className="mt-1 break-all text-xs text-slate-500">
+              Wallet {account.address}
+            </p>
           </div>
         ))}
       </section>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(290px,0.8fr)]">
-        <section className="min-w-0" id="projects">
-          <div className="mb-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <h2 className="text-xl font-semibold text-white">Escrow projects</h2>
-              <p className="mt-1 text-sm text-slate-400">
-                Browse the sample projects in this preview workspace.
-              </p>
-            </div>
-            <Link
-              className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-lg bg-indigo-400 px-4 text-sm font-semibold text-slate-950 transition hover:bg-indigo-300 sm:self-auto"
-              href="/create-escrow"
-            >
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
-              Create escrow
-            </Link>
-          </div>
-
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">Search escrow projects</span>
-              <Search
-                aria-hidden="true"
-                className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500"
-              />
-              <input
-                className="h-10 w-full rounded-xl border border-white/[0.09] bg-white/[0.025] pl-9 pr-9 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-indigo-300/40 focus:ring-2 focus:ring-indigo-400/10"
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search projects or people..."
-                type="search"
-                value={query}
-              />
-              {query && (
-                <button
-                  aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
-                  onClick={() => setQuery("")}
-                  type="button"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-              )}
-            </label>
-            <label className="sm:w-44">
-              <span className="sr-only">Filter projects by status</span>
-              <select
-                className="h-10 w-full rounded-xl border border-white/[0.09] bg-[#151e36] px-3 text-sm text-slate-200 outline-none focus:border-indigo-300/40 focus:ring-2 focus:ring-indigo-400/10"
-                onChange={(event) => setStatusFilter(event.target.value)}
-                value={statusFilter}
-              >
-                <option>All statuses</option>
-                <option>In progress</option>
-                <option>Awaiting approval</option>
-                <option>Completed</option>
-              </select>
-            </label>
-          </div>
-
-          <div aria-live="polite" className="mb-3 text-xs text-slate-400">
-            Showing {filteredProjects.length} of {previewProjects.length} sample
-            projects
-          </div>
-
-          <div className="grid gap-3">
-            <AnimatePresence mode="popLayout">
-              {filteredProjects.map((project) => (
-                <motion.article
-                  animate={{ opacity: 1, y: 0 }}
-                  className="surface-card rounded-2xl"
-                  exit={{ opacity: 0, y: 8 }}
-                  initial={{ opacity: 0, y: 8 }}
-                  key={project.id}
-                  layout
-                  transition={{ duration: 0.2 }}
-                >
-                  <Link
-                    className="block rounded-2xl p-4 outline-none transition hover:bg-white/[0.025] focus-visible:ring-2 focus-visible:ring-indigo-300/50 sm:p-5"
-                    href={`/escrow/${project.id}`}
-                  >
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-400/15 to-violet-400/15 text-xs font-semibold text-indigo-100">
-                          {project.freelancerInitials}
-                        </span>
-                        <div className="min-w-0">
-                          <h3 className="truncate text-base font-semibold text-white">
-                            {project.title}
-                          </h3>
-                          <p className="mt-1 truncate text-sm text-slate-300">
-                            {project.client}
-                            <span className="px-1.5 text-slate-600">with</span>
-                            {project.freelancer}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-4 sm:justify-end">
-                        <StatusBadge status={project.status} />
-                        <span className="text-sm font-semibold text-white">
-                          ${currency.format(project.amount)}
-                          <span className="ml-1 text-xs font-medium text-slate-400">
-                            {project.token}
-                          </span>
-                        </span>
-                      </div>
-                    </div>
-                    <div className="mt-5 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
-                      <div>
-                        <div className="mb-2 flex justify-between text-xs text-slate-400">
-                          <span>Milestone progress</span>
-                          <span>{project.progress}%</span>
-                        </div>
-                        <div
-                          aria-label={`Sample milestone progress ${project.progress}%`}
-                          className="h-1.5 overflow-hidden rounded-full bg-white/[0.07]"
-                          role="img"
-                        >
-                          <div
-                            className="h-full rounded-full bg-gradient-to-r from-blue-400 to-violet-400"
-                            style={{ width: `${project.progress}%` }}
-                          />
-                        </div>
-                      </div>
-                      <span className="text-xs text-slate-400 sm:pl-5 sm:text-right">
-                        {project.updatedAt}
-                      </span>
-                    </div>
-                  </Link>
-                </motion.article>
-              ))}
-            </AnimatePresence>
-
-            {filteredProjects.length === 0 && (
-              <div className="surface-subtle rounded-2xl px-6 py-12 text-center">
-                <span className="mx-auto flex size-11 items-center justify-center rounded-xl bg-white/[0.04] text-slate-400">
-                  <Search aria-hidden="true" className="size-5" />
-                </span>
-                <h3 className="mt-4 text-base font-semibold text-white">
-                  No preview projects found
-                </h3>
-                <p className="mt-2 text-sm text-slate-300">
-                  Try another search or clear the current filters.
-                </p>
-                <button
-                  className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-200 hover:text-white"
-                  onClick={clearFilters}
-                  type="button"
-                >
-                  <X aria-hidden="true" className="size-3.5" />
-                  Clear filters
-                </button>
-              </div>
-            )}
-          </div>
-        </section>
-
-        <aside className="min-w-0">
-          <div className="mb-4">
-            <h2 className="text-xl font-semibold text-white">Recent activity</h2>
+      <section className="min-w-0">
+        <div className="mb-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <h2 className="text-xl font-semibold text-white">Your escrow agreements</h2>
             <p className="mt-1 text-sm text-slate-400">
-              Illustrative events from the sample workspace.
+              Agreement and milestone values are read directly from the contract.
             </p>
           </div>
-          <div className="surface-card rounded-2xl p-4 sm:p-5">
-            <ol className="space-y-5">
-              {previewActivity.map((activity, index) => {
-                const Icon = activityIcons[activity.kind];
-                return (
-                  <li className="relative flex gap-3" key={`${activity.title}-${activity.time}`}>
-                    {index < previewActivity.length - 1 && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-[15px] top-8 h-[calc(100%+0.25rem)] w-px bg-white/[0.07]"
-                      />
-                    )}
-                    <span className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-[#1a2541] text-indigo-200">
-                      <Icon aria-hidden="true" className="size-3.5" />
-                    </span>
-                    <div className="min-w-0 flex-1 pt-0.5">
-                      <Link
-                        className="text-sm font-medium leading-6 text-slate-100 transition hover:text-indigo-200"
-                        href={`/escrow/${activity.projectId}`}
-                      >
-                        {activity.title}
-                      </Link>
-                      <p className="mt-0.5 truncate text-xs text-slate-400">
-                        {activity.detail}
+          <Link
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-indigo-400 px-4 text-sm font-semibold text-slate-950 transition hover:bg-indigo-300"
+            href="/create-escrow"
+          >
+            Create escrow
+          </Link>
+        </div>
+
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Search on-chain escrows</span>
+            <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
+            <input
+              className="h-10 w-full rounded-xl border border-white/[0.09] bg-white/[0.025] pl-9 pr-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-indigo-300/40"
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search escrow ID, address, or project hash…"
+              type="search"
+              value={query}
+            />
+          </label>
+          <label className="sm:w-48">
+            <span className="sr-only">Filter escrows by status</span>
+            <select
+              className="h-10 w-full rounded-xl border border-white/[0.09] bg-[#151e36] px-3 text-sm text-slate-200 outline-none focus:border-indigo-300/40"
+              onChange={(event) => setStatusFilter(event.target.value)}
+              value={statusFilter}
+            >
+              {statusOptions.map((status) => <option key={status}>{status}</option>)}
+            </select>
+          </label>
+        </div>
+
+        {filteredEscrows.length === 0 ? (
+          <div className="surface-card rounded-2xl px-6 py-12 text-center">
+            <h3 className="text-base font-semibold text-white">No matching on-chain escrows</h3>
+            <p className="mt-2 text-sm text-slate-400">
+              {escrows.length === 0
+                ? "No agreement involving this wallet was found on the configured contract."
+                : "Try a different search or status filter."}
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            {filteredEscrows.map((escrow) => {
+              const isClient =
+                escrow.client.toLowerCase() === account.address?.toLowerCase();
+              const locked =
+                escrow.fundedAmount - escrow.releasedAmount - escrow.refundedAmount;
+              return (
+                <Link
+                  className="surface-card block rounded-2xl p-4 transition hover:bg-white/[0.04] sm:p-5"
+                  href={`/escrow/${escrow.id.toString()}`}
+                  key={escrow.id.toString()}
+                >
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold text-white">
+                          Escrow #{escrow.id.toString()}
+                        </h3>
+                        <span className="rounded-full border border-white/[0.08] px-2.5 py-1 text-xs text-slate-300">
+                          {getEscrowStatus(escrow.status)}
+                        </span>
+                        <span className="rounded-full bg-indigo-300/[0.08] px-2.5 py-1 text-xs text-indigo-100">
+                          {isClient ? "Client" : "Freelancer"}
+                        </span>
+                      </div>
+                      <p className="mt-2 break-all font-mono text-xs text-slate-500">
+                        Project ref {shortenHash(escrow.projectRef)}
+                      </p>
+                      <p className="mt-2 break-all text-xs text-slate-400">
+                        Client {escrow.client} · Freelancer {escrow.freelancer}
+                      </p>
+                    </div>
+                    <div className="shrink-0 sm:text-right">
+                      <p className="text-sm font-semibold text-white">
+                        {paymentToken.decimals === undefined
+                          ? "—"
+                          : `${formatTokenAmount(locked, paymentToken.decimals)} ${paymentToken.symbol ?? ""}`}
                       </p>
                       <p className="mt-1 text-xs text-slate-400">
-                        {activity.time}
+                        {escrow.paidMilestones.toString()} / {escrow.milestoneCount.toString()} milestones paid
                       </p>
                     </div>
-                  </li>
-                );
-              })}
-            </ol>
-            <div className="mt-5 border-t border-white/[0.07] pt-4">
-              <p className="flex items-center gap-2 text-xs text-slate-400">
-                <ArrowDownLeft aria-hidden="true" className="size-3.5" />
-                Sample activity only; no on-chain events are queried.
-              </p>
-            </div>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
-          <div className="mt-4 rounded-2xl border border-indigo-300/10 bg-indigo-400/[0.04] p-4">
-            <div className="flex items-center gap-2 text-indigo-200">
-              <ShieldCheck aria-hidden="true" className="size-4" />
-              <h3 className="text-sm font-semibold">A note on this preview</h3>
-            </div>
-            <p className="mt-2 text-sm leading-6 text-slate-300">
-              Values and statuses are illustrative UI data. They do not
-              represent actual balances or payments.
-            </p>
-            <Link
-              className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-200 hover:text-white"
-              href="/create-escrow"
-            >
-              Try the form preview <ArrowRight aria-hidden="true" className="size-3.5" />
-            </Link>
-          </div>
-        </aside>
-      </div>
+        )}
+
+        <p className="mt-5 text-xs leading-5 text-slate-500">
+          This dashboard reads escrow IDs sequentially from the contract. The current contract does not store human-readable project names or provide a paginated index.
+        </p>
+      </section>
     </div>
   );
 }

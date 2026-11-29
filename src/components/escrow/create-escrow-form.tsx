@@ -12,8 +12,17 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { getAddress, isAddress, keccak256, parseUnits, toBytes } from "viem";
+import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
+import { TransactionFeedback } from "@/components/web3/transaction-feedback";
+import { getCreatedEscrowId } from "@/lib/web3/escrow-events";
+import {
+  trustflowContractAddress,
+  trustflowContractError,
+} from "@/lib/web3/trustflow-contract-config";
+import { usePaymentToken, useTrustflowTransactions } from "@/lib/web3/use-trustflow-contract";
 
 type DraftMilestone = {
   id: number;
@@ -25,7 +34,6 @@ type DraftMilestone = {
 type DraftValues = {
   title: string;
   freelancerAddress: string;
-  token: "USDC" | "ETH";
   totalAmount: string;
   description: string;
 };
@@ -33,7 +41,6 @@ type DraftValues = {
 const emptyValues: DraftValues = {
   title: "",
   freelancerAddress: "",
-  token: "USDC",
   totalAmount: "",
   description: "",
 };
@@ -45,17 +52,16 @@ const initialMilestone: DraftMilestone = {
   deadline: "",
 };
 
+const maxMilestones = 20;
 const addressPattern = "^0x[a-fA-F0-9]{40}$";
-const amountFormatter = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 export function CreateEscrowForm() {
+  const { address: walletAddress } = useAccount();
+  const paymentToken = usePaymentToken();
+  const transaction = useTrustflowTransactions();
   const [values, setValues] = useState(emptyValues);
   const [milestones, setMilestones] = useState([initialMilestone]);
   const [nextId, setNextId] = useState(2);
-  const [step, setStep] = useState<"edit" | "review" | "ready">("edit");
+  const [step, setStep] = useState<"edit" | "review">("edit");
   const [formError, setFormError] = useState("");
 
   const updateValue = <K extends keyof DraftValues>(
@@ -91,30 +97,143 @@ export function CreateEscrowForm() {
 
   const reviewDraft = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const milestoneTotal = milestones.reduce(
-      (total, milestone) => total + Number(milestone.amount),
-      0,
-    );
-    const projectTotal = Number(values.totalAmount);
+    setFormError("");
 
-    if (Math.abs(milestoneTotal - projectTotal) > 0.009) {
-      setFormError(
-        `Milestone amounts total ${milestoneTotal.toFixed(2)} ${values.token}. Adjust them to match the project total.`,
-      );
+    const tokenDecimals = paymentToken.decimals;
+    if (tokenDecimals === undefined || !paymentToken.symbol) {
+      setFormError("Payment token details are unavailable. Check the contract address and network.");
+      return;
+    }
+    if (!values.title.trim() || !values.description.trim()) {
+      setFormError("Enter a project title and description.");
+      return;
+    }
+    if (milestones.length > maxMilestones) {
+      setFormError(`An escrow can contain at most ${maxMilestones} milestones.`);
+      return;
+    }
+    if (milestones.some((milestone) => !milestone.title.trim())) {
+      setFormError("Enter a deliverable name for every milestone.");
+      return;
+    }
+    if (!isAddress(values.freelancerAddress)) {
+      setFormError("Enter a valid freelancer wallet address.");
+      return;
+    }
+    if (walletAddress && getAddress(values.freelancerAddress) === walletAddress) {
+      setFormError("The freelancer address must be different from your connected client wallet.");
       return;
     }
 
-    setFormError("");
+    try {
+      const total = parseUnits(values.totalAmount, tokenDecimals);
+      const milestoneAmounts = milestones.map((milestone) =>
+        parseUnits(milestone.amount, tokenDecimals),
+      );
+      const milestoneTotal = milestoneAmounts.reduce(
+        (sum, amount) => sum + amount,
+        BigInt(0),
+      );
+      if (total <= BigInt(0) || milestoneAmounts.some((amount) => amount <= BigInt(0))) {
+        setFormError("The project total and every milestone amount must be greater than zero.");
+        return;
+      }
+      if (milestoneTotal !== total) {
+        setFormError(
+          `Milestone amounts must add up exactly to ${values.totalAmount} ${paymentToken.symbol}.`,
+        );
+        return;
+      }
+
+      let previousDeadline = 0;
+      for (const milestone of milestones) {
+        const deadline = new Date(milestone.deadline).getTime();
+        if (!Number.isFinite(deadline) || deadline <= Date.now()) {
+          setFormError("Every milestone deadline must be in the future.");
+          return;
+        }
+        if (deadline < previousDeadline) {
+          setFormError("Milestone deadlines must be in chronological order.");
+          return;
+        }
+        previousDeadline = deadline;
+      }
+    } catch {
+      setFormError(`Enter valid amounts with no more than ${paymentToken.decimals} decimal places.`);
+      return;
+    }
+
     setStep("review");
   };
 
-  const savePreview = () => {
-    setStep("ready");
+  const createOnChainEscrow = async () => {
+    setFormError("");
+    const tokenDecimals = paymentToken.decimals;
+    if (tokenDecimals === undefined || !paymentToken.symbol) {
+      setFormError("Payment token details are unavailable. Check the contract address and network.");
+      return;
+    }
+
+    try {
+      const metadata = JSON.stringify({
+        title: values.title.trim(),
+        description: values.description.trim(),
+        milestones: milestones.map(({ title, deadline }) => ({
+          title: title.trim(),
+          deadline,
+        })),
+      });
+      const projectRef = keccak256(toBytes(metadata));
+      const milestoneInputs = milestones.map((milestone) => ({
+        amount: parseUnits(milestone.amount, tokenDecimals),
+        deadline: BigInt(Math.floor(new Date(milestone.deadline).getTime() / 1000)),
+      }));
+
+      await transaction.createEscrow(
+        getAddress(values.freelancerAddress),
+        projectRef,
+        milestoneInputs,
+      );
+    } catch {
+      setFormError("Review the project details and milestone values, then try again.");
+    }
   };
+
+  const createdEscrowId = useMemo(() => {
+    if (
+      !transaction.isConfirmed ||
+      !transaction.receipt ||
+      !trustflowContractAddress
+    ) {
+      return undefined;
+    }
+    return getCreatedEscrowId(
+      transaction.receipt,
+      trustflowContractAddress,
+    );
+  }, [transaction.isConfirmed, transaction.receipt]);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
       <div>
+        {(trustflowContractError || !trustflowContractAddress) && (
+          <div
+            className="mb-5 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] p-3 text-xs leading-5 text-amber-100"
+            role="alert"
+          >
+            {trustflowContractError ??
+              "The deployed escrow address is not configured. Add NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS to .env.local and restart Next.js to enable on-chain creation."}
+          </div>
+        )}
+        {paymentToken.isError && (
+          <div
+            className="mb-5 rounded-xl border border-rose-300/20 bg-rose-300/[0.06] p-3 text-xs leading-5 text-rose-100"
+            role="alert"
+          >
+            Could not read the payment token from the configured escrow
+            contract. Verify the deployment address and Arbitrum Sepolia RPC.
+          </div>
+        )}
         <div className="mb-5">
           <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">
             <span className={step === "edit" ? "text-indigo-200" : ""}>
@@ -186,24 +305,16 @@ export function CreateEscrowForm() {
                     </span>
                   </label>
 
-                  <label className="grid gap-2">
+                  <div className="grid gap-2">
                     <span className="text-xs font-medium text-slate-300">
-                      Payment token
+                      Contract payment token
                     </span>
-                    <select
-                      className="h-11 rounded-xl border border-white/[0.09] bg-[#151e36] px-3 text-sm text-slate-100 outline-none focus:border-indigo-300/40"
-                      onChange={(event) => {
-                        const token = event.target.value;
-                        if (token === "USDC" || token === "ETH") {
-                          updateValue("token", token);
-                        }
-                      }}
-                      value={values.token}
-                    >
-                      <option value="USDC">USDC</option>
-                      <option value="ETH">ETH</option>
-                    </select>
-                  </label>
+                    <div className="flex h-11 items-center rounded-xl border border-white/[0.09] bg-white/[0.025] px-3 text-sm text-slate-100">
+                      {paymentToken.isLoading
+                        ? "Reading token from contract..."
+                        : paymentToken.symbol ?? "Unavailable"}
+                    </div>
+                  </div>
 
                   <label className="grid gap-2">
                     <span className="text-xs font-medium text-slate-300">
@@ -212,18 +323,18 @@ export function CreateEscrowForm() {
                     <div className="relative">
                       <input
                         className="h-11 w-full rounded-xl border border-white/[0.09] bg-white/[0.025] px-3 pr-16 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-300/40 focus:ring-2 focus:ring-indigo-400/10"
-                        min="0.01"
+                        min="0"
                         onChange={(event) =>
                           updateValue("totalAmount", event.target.value)
                         }
-                        placeholder="0.00"
+                        placeholder="0"
                         required
-                        step="0.01"
+                        step="any"
                         type="number"
                         value={values.totalAmount}
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">
-                        {values.token}
+                        {paymentToken.symbol ?? ""}
                       </span>
                     </div>
                   </label>
@@ -258,11 +369,12 @@ export function CreateEscrowForm() {
                   </div>
                   <button
                     className="inline-flex h-9 items-center justify-center gap-2 self-start rounded-lg border border-white/10 px-3 text-xs font-medium text-slate-200 transition hover:bg-white/[0.05] sm:self-auto"
+                    disabled={milestones.length >= maxMilestones}
                     onClick={addMilestone}
                     type="button"
                   >
                     <Plus aria-hidden="true" className="size-3.5" />
-                    Add milestone
+                    Add milestone ({milestones.length}/{maxMilestones})
                   </button>
                 </div>
 
@@ -308,11 +420,11 @@ export function CreateEscrowForm() {
                         </label>
                         <label className="grid gap-1.5">
                           <span className="text-[10px] text-slate-500">
-                            Amount ({values.token})
+                            Amount ({paymentToken.symbol ?? "token"})
                           </span>
                           <input
                             className="h-10 min-w-0 rounded-lg border border-white/[0.08] bg-[#111a31] px-2.5 text-xs text-white outline-none placeholder:text-slate-600 focus:border-indigo-300/40"
-                            min="0.01"
+                            min="0"
                             onChange={(event) =>
                               updateMilestone(
                                 milestone.id,
@@ -320,9 +432,9 @@ export function CreateEscrowForm() {
                                 event.target.value,
                               )
                             }
-                            placeholder="0.00"
+                            placeholder="0"
                             required
-                            step="0.01"
+                            step="any"
                             type="number"
                             value={milestone.amount}
                           />
@@ -341,7 +453,7 @@ export function CreateEscrowForm() {
                               )
                             }
                             required
-                            type="date"
+                            type="datetime-local"
                             value={milestone.deadline}
                           />
                         </label>
@@ -363,7 +475,7 @@ export function CreateEscrowForm() {
 
               <div className="flex flex-col-reverse justify-between gap-3 border-t border-white/[0.07] pt-5 sm:flex-row sm:items-center">
                 <p className="text-[10px] leading-5 text-slate-500">
-                  This form only creates a local UI preview.
+                  The transaction creates the on-chain agreement; funding is a separate step.
                 </p>
                 <Button
                   className="h-11 gap-2 rounded-xl px-5 text-sm font-semibold"
@@ -376,7 +488,8 @@ export function CreateEscrowForm() {
             </motion.form>
           )}
 
-          {step === "review" && (
+          {step === "review" &&
+            !(transaction.isConfirmed && createdEscrowId !== undefined) && (
             <motion.section
               animate={{ opacity: 1, y: 0 }}
               className="surface-card rounded-2xl p-4 sm:p-6"
@@ -391,11 +504,10 @@ export function CreateEscrowForm() {
                 </span>
                 <div>
                   <h2 className="text-base font-semibold text-white">
-                    Review your preview
+                    Review on-chain escrow
                   </h2>
                   <p className="mt-1 text-xs leading-5 text-slate-400">
-                    Confirm the details below. No transaction or escrow will be
-                    created.
+                    Confirm the payment terms before creating the escrow on Arbitrum Sepolia.
                   </p>
                 </div>
               </div>
@@ -414,8 +526,7 @@ export function CreateEscrowForm() {
                     Total project value
                   </dt>
                   <dd className="mt-1.5 text-sm font-medium text-white">
-                    {amountFormatter.format(Number(values.totalAmount))}{" "}
-                    {values.token}
+                    {values.totalAmount} {paymentToken.symbol}
                   </dd>
                 </div>
                 <div className="sm:col-span-2">
@@ -460,8 +571,7 @@ export function CreateEscrowForm() {
                         </div>
                       </div>
                       <p className="pl-5 text-xs font-medium text-white sm:pl-0">
-                        {amountFormatter.format(Number(milestone.amount))}{" "}
-                        {values.token}
+                        {milestone.amount} {paymentToken.symbol}
                       </p>
                     </div>
                   ))}
@@ -470,12 +580,29 @@ export function CreateEscrowForm() {
 
               <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-300/15 bg-amber-300/[0.05] p-3 text-[11px] leading-5 text-amber-100/80">
                 <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-200" />
-                Preview only. This will not connect a wallet, create an escrow,
-                or move any funds.
+                The contract stores a project reference hash, milestone amounts,
+                and deadlines. The title and descriptions are not stored on-chain;
+                share those details with the freelancer separately.
               </div>
+
+              <TransactionFeedback
+                errorMessage={transaction.errorMessage}
+                hash={transaction.hash}
+                isConfirmed={transaction.isConfirmed}
+                isConfirming={transaction.isConfirming}
+                isReverted={transaction.isReverted}
+                isWalletPending={transaction.isWalletPending}
+              />
+              {transaction.isConfirmed && createdEscrowId === undefined && (
+                <p className="text-sm text-rose-200" role="alert">
+                  The transaction is confirmed, but its escrow ID was not found
+                  in the receipt. Use the transaction link to verify it.
+                </p>
+              )}
 
               <div className="mt-5 flex flex-col-reverse justify-between gap-3 sm:flex-row sm:items-center">
                 <button
+                  disabled={transaction.isWalletPending || transaction.isConfirming}
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-xs font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
                   onClick={() => setStep("edit")}
                   type="button"
@@ -485,17 +612,32 @@ export function CreateEscrowForm() {
                 </button>
                 <Button
                   className="h-11 gap-2 rounded-xl px-5 text-sm font-semibold"
-                  onClick={savePreview}
+                  disabled={
+                    !trustflowContractAddress ||
+                    Boolean(trustflowContractError) ||
+                    transaction.isWalletPending ||
+                    transaction.isConfirming ||
+                    transaction.isConfirmed
+                  }
+                  onClick={() => void createOnChainEscrow()}
                   type="button"
                 >
-                  Finish preview
-                  <Check aria-hidden="true" className="size-4" />
+                  {transaction.isConfirmed
+                    ? "Escrow confirmed"
+                    : transaction.isWalletPending
+                    ? "Confirm in wallet..."
+                    : transaction.isConfirming
+                      ? "Waiting for confirmation..."
+                      : "Create escrow"}
+                  <ArrowRight aria-hidden="true" className="size-4" />
                 </Button>
               </div>
             </motion.section>
           )}
 
-          {step === "ready" && (
+          {step === "review" &&
+            transaction.isConfirmed &&
+            createdEscrowId !== undefined && (
             <motion.section
               animate={{ opacity: 1, y: 0 }}
               className="surface-card rounded-2xl px-6 py-12 text-center sm:px-10"
@@ -506,25 +648,29 @@ export function CreateEscrowForm() {
                 <Check aria-hidden="true" className="size-7" />
               </span>
               <h2 className="mt-5 text-xl font-semibold text-white">
-                Preview draft is ready
+                Escrow created on-chain
               </h2>
               <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-400">
-                This is a temporary UI-only confirmation. Your details were not
-                saved or sent, and no escrow or payment was created.
+                Escrow #{createdEscrowId?.toString()} is confirmed on Arbitrum
+                Sepolia. It is not funded yet; approve the token and fund it from
+                the escrow details page.
               </p>
+              <div className="mx-auto mt-5 max-w-xl text-left">
+                <TransactionFeedback
+                  errorMessage={transaction.errorMessage}
+                  hash={transaction.hash}
+                  isConfirmed={transaction.isConfirmed}
+                  isConfirming={transaction.isConfirming}
+                  isReverted={transaction.isReverted}
+                  isWalletPending={transaction.isWalletPending}
+                />
+              </div>
               <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-                <button
-                  className="inline-flex h-10 items-center justify-center rounded-lg border border-white/10 px-4 text-xs font-medium text-slate-200 hover:bg-white/[0.05]"
-                  onClick={() => setStep("review")}
-                  type="button"
-                >
-                  Return to review
-                </button>
                 <Link
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-400 px-4 text-xs font-semibold text-slate-950 transition hover:bg-indigo-300"
-                  href="/dashboard"
+                  href={createdEscrowId ? `/escrow/${createdEscrowId}` : "/dashboard"}
                 >
-                  View sample dashboard
+                  View escrow
                   <ArrowRight aria-hidden="true" className="size-3.5" />
                 </Link>
               </div>
@@ -548,20 +694,20 @@ export function CreateEscrowForm() {
         </section>
         <section className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5">
           <h2 className="text-xs font-semibold text-slate-200">
-            What this preview does
+            What goes on-chain
           </h2>
           <ul className="mt-3 grid gap-2.5 text-[11px] leading-5 text-slate-400">
             <li className="flex items-start gap-2">
               <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-indigo-200" />
-              Validates the address format and amounts locally
+              Stores the client, freelancer, milestone amounts, deadlines, and project hash
             </li>
             <li className="flex items-start gap-2">
               <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-indigo-200" />
-              Shows a review step before completion
+              Requires a separate token approval and funding transaction
             </li>
             <li className="flex items-start gap-2">
               <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-indigo-200" />
-              Does not connect, persist, or transact
+              Does not store human-readable project or deliverable descriptions
             </li>
           </ul>
         </section>

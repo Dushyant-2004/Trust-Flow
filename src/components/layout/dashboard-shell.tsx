@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { TrustflowBrand } from "@/components/layout/site-shell";
 import { PreviewBanner } from "@/components/ui/preview-banner";
 import { WalletConnection } from "@/components/wallet/wallet-connection";
@@ -60,7 +60,12 @@ function NavigationLinks({
   );
 }
 
-function SidebarContent({ pathname }: { pathname: string }) {
+function ActiveNavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  return <NavigationLinks onNavigate={onNavigate} pathname={pathname} />;
+}
+
+function SidebarContent() {
   return (
     <>
       <div className="px-6 py-6">
@@ -72,7 +77,9 @@ function SidebarContent({ pathname }: { pathname: string }) {
           Workspace
         </p>
         <nav aria-label="Workspace navigation" className="grid gap-1">
-          <NavigationLinks pathname={pathname} />
+          <Suspense fallback={<NavigationLinks pathname="" />}>
+            <ActiveNavigationLinks />
+          </Suspense>
         </nav>
         <Link
           className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-indigo-400 px-3 py-3 text-sm font-semibold text-slate-950 transition hover:bg-indigo-300"
@@ -104,13 +111,12 @@ export function DashboardShell({
   description,
   children,
 }: DashboardShellProps) {
-  const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="min-h-screen">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/[0.07] bg-[#0c1327]/90 md:flex">
-        <SidebarContent pathname={pathname} />
+        <SidebarContent />
       </aside>
 
       <div className="min-h-screen md:pl-64">
@@ -160,10 +166,11 @@ export function DashboardShell({
                 initial={{ opacity: 0, height: 0 }}
               >
                 <div className="grid gap-1">
-                  <NavigationLinks
-                    pathname={pathname}
-                    onNavigate={() => setMenuOpen(false)}
-                  />
+                  <Suspense fallback={<NavigationLinks pathname="" />}>
+                    <ActiveNavigationLinks
+                      onNavigate={() => setMenuOpen(false)}
+                    />
+                  </Suspense>
                   <Link
                     className="mt-2 flex items-center gap-3 rounded-xl bg-indigo-400 px-3 py-2.5 text-sm font-semibold text-slate-950"
                     href="/create-escrow"
