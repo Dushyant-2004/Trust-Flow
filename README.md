@@ -1,109 +1,149 @@
 # TRUSTFLOW
 
-Responsive UI preview for TRUSTFLOW, a milestone-based smart escrow platform
-for freelancers and clients.
+TRUSTFLOW is a milestone-based escrow prototype for freelancers and clients.
+It gives both parties a shared way to define project stages, track submissions,
+and release payment after the client approves completed work.
+
+The repository includes a responsive web app and an ERC-20 escrow smart
+contract. The landing page uses illustrative sample content; the dashboard,
+escrow creation, and escrow detail flows can read from and submit transactions
+to a configured deployment on Arbitrum Sepolia. This is a testnet MVP, not a
+production payment service.
+
+## What you can do
+
+- Connect a MetaMask wallet on Arbitrum Sepolia.
+- Create an agreement by specifying a freelancer address, a total amount, and
+  milestone amounts and deadlines.
+- Fund a created agreement with the ERC-20 token configured by the contract.
+- Submit a deliverable reference as the freelancer and approve submitted work
+  as the client.
+- View agreements involving the connected wallet, search and filter them, and
+  inspect milestone status and remaining locked funds.
+- Compile and test the Solidity contract locally with Foundry.
+
+The web app currently exposes creation, funding, milestone submission, and
+client approval. The contract also supports mutual milestone refunds, but that
+flow is not yet available in the web interface.
+
+## Routes
+
+| Route | Description |
+| --- | --- |
+| `/` | Product overview with an illustrative project preview. The sample project is not connected to a wallet or blockchain. |
+| `/dashboard` | Reads agreements involving the connected wallet from the configured contract. |
+| `/create-escrow` | Validates and reviews agreement details, then submits escrow creation on-chain. |
+| `/escrow/[id]` | Reads an agreement and its milestones and exposes the available participant actions. |
+
+## How an on-chain agreement works
+
+1. The client creates an agreement with a freelancer address, project
+   reference, and one or more milestone amounts and deadlines.
+2. Before the earliest milestone deadline, the client approves the escrow
+   contract to spend the required token amount and funds the agreement.
+3. By a milestone's deadline, the freelancer submits a deliverable reference.
+   The client reviews the work off-chain and explicitly approves the milestone
+   to release its payment.
+4. The agreement completes when all milestones are paid or refunded. If all
+   milestones are refunded, its status becomes cancelled.
+
+The contract accepts at most 20 milestones per agreement. Amounts must be
+greater than zero, deadlines must be in the future and in chronological order,
+and the milestone amounts must add up to the project total. The contract is
+deployed with one immutable ERC-20 payment token; the token is not selected
+separately for each agreement.
+
+For refunds, either participant can propose refunding an unpaid milestone. The
+other participant must confirm before funds return to the client. A proposal
+can be cancelled by its proposer or expire after seven days; neither action
+moves funds.
+
+## Important data and product limitations
+
+- The contract stores a `bytes32` project reference, milestone amounts,
+  deadlines, and statuses. It does not store human-readable project titles,
+  descriptions, or milestone names. The create form hashes project metadata
+  before sending the reference to the contract.
+- Milestone submission stores only a hash of the supplied deliverable
+  reference. Share project details and actual deliverable URLs or identifiers
+  with the other participant separately.
+- The dashboard currently reads escrow IDs sequentially from the contract.
+  This straightforward MVP approach is not indexed or paginated and may not
+  scale to a large deployment.
+- The landing page's sample agreement and project figures are illustrative;
+  they do not represent on-chain data.
+- This repository does not include a deployed escrow address. Contract actions
+  stay unavailable until you configure one. Use testnet tokens only, and do
+  not use this prototype to manage real funds.
 
 ## Requirements
 
-- Node.js 22.13+ (22.x) or 24+; Node.js 20.19.x also meets the dependency
-  engine requirements
+- Node.js 22.13+ (22.x) or 24+. Node.js 20.19.x also meets the dependency
+  engine requirements.
 - npm
+- MetaMask for wallet-connected flows
+- Foundry for contract development (the contract package includes a local
+  Forge binary)
 
-## Getting started
+## Run the web app
 
-```bash
+From the repository root, install dependencies and start the development
+server:
+
+```powershell
 npm install
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-## Available scripts
+To create a production build and serve it locally:
 
-- `npm run dev` — start the development server
-- `npm run build` — create a production build
-- `npm run start` — serve the production build
-- `npm run lint` — run ESLint
-
-## UI routes
-
-- `/` — product landing page
-- `/dashboard` — connected wallet's on-chain escrow agreements
-- `/escrow/[id]` — escrow and milestone state read from Arbitrum Sepolia
-- `/create-escrow` — create an escrow agreement on-chain
-
-The landing page remains informational. Escrow data on the dashboard and
-details route is read from the configured contract; the create flow submits a
-real wallet transaction and waits for its receipt before reporting success.
-
-## Project structure
-
-```text
-src/
-  app/                 App Router pages, root layout, and design tokens
-  components/
-    dashboard/         Workspace overview and project filtering
-    escrow/            Escrow details and create/review form
-    landing/           Marketing landing page
-    layout/            Shared marketing and workspace shells
-    motion/            Framer Motion building blocks
-    ui/                Reusable shadcn/ui components and preview notices
-    lib/
-      web3/              Wagmi configuration, wallet hook, and utilities
-      sample-data.ts     Temporary UI preview data
+```powershell
+npm run build
+npm run start
 ```
 
-The escrow contract stores a `bytes32` project reference, milestone amounts,
-deadlines, and statuses; it does not store human-readable project titles or
-descriptions. Those details must be shared with the other participant outside
-the app. A milestone submission stores only a hash of the supplied deliverable
-reference, so share the actual URL or identifier separately.
+Run the linter with:
 
-## Wallet development
+```powershell
+npm run lint
+```
 
-The frontend uses Wagmi and Viem with MetaMask's injected provider and the
-Arbitrum Sepolia chain (chain ID `421614`). Copy `.env.example` to `.env.local`
-to optionally configure `NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL`. This RPC URL is
-public browser configuration; never put private keys or seed phrases in
-environment variables.
+## Configure a testnet deployment
 
-To test the wallet UI:
+Copy `.env.example` to `.env.local` and set the escrow contract address:
 
-1. Install/unlock MetaMask and select **Arbitrum Sepolia** (chain ID `421614`).
-2. Obtain test ETH from a reputable Arbitrum Sepolia faucet. Never share your
-   recovery phrase or private key.
-3. Run `npm run dev`, open `http://localhost:3000`, then choose **Connect MetaMask**
-   (or **Connect wallet** in compact navigation).
-4. Approve the connection in MetaMask and check the address and network shown
-   in the header.
-5. Switch MetaMask to another network to check the warning and switch prompt.
-   Try **Disconnect** and connect again to verify reconnection.
+```text
+NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS=0x...
+```
 
-## Escrow frontend integration
+The optional `NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL` can point to a public
+Arbitrum Sepolia RPC endpoint. If unset, the app uses Viem's default public
+endpoint. Both variables are public browser configuration; never put private
+keys or seed phrases in them.
 
-The create, dashboard, and details routes call the deployed TRUSTFLOW escrow
-contract on Arbitrum Sepolia. Before using these actions, copy `.env.example`
-to `.env.local` and set `NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS` to the verified
-escrow deployment address. The optional RPC URL may be set to a public
-Arbitrum Sepolia endpoint. These values are public browser configuration; do
-not add private keys or seed phrases.
+The app uses MetaMask's injected wallet provider and the Arbitrum Sepolia
+network (chain ID `421614`). To try the on-chain flows:
 
-The contract's payment token is read from the deployed escrow. Creating an
-agreement calls `createEscrow`; funding first calls the token's `approve`, then
-`fundEscrow`; freelancer submission calls `submitMilestone`; client approval
-calls `approveMilestone`, which releases the milestone payment. Reads use
-`getEscrow`, `getMilestone`, `paymentToken`, and `nextEscrowId`.
+1. Deploy the escrow contract to Arbitrum Sepolia and configure its address as
+   described above.
+2. Connect MetaMask and select Arbitrum Sepolia.
+3. Get test ETH for network transaction fees and acquire the test ERC-20 token
+   configured by the escrow deployment.
+4. Create an agreement. The client then approves the token allowance and
+   funds the agreement in separate wallet transactions.
+5. Connect as the freelancer to submit a milestone, then connect as the client
+   to approve it and release payment.
 
-The repository does not include a deployed escrow address. Contract actions
-remain disabled until the deployment address is configured. The dashboard
-loads escrow IDs sequentially from the contract, which is suitable for the MVP
-but should be replaced with indexed/paginated reads as the deployment grows.
+Wallet transactions require confirmation in MetaMask and on the network.
+Switching to a different network disables transaction actions until the wallet
+returns to Arbitrum Sepolia.
 
-## Smart contracts
+## Smart contract development
 
-The Foundry escrow MVP lives in `contracts/`. It uses a single immutable
-ERC-20 payment token per deployment. On Windows, install the contract
-dependencies and compile/test with the local Forge binary:
+The Foundry project is in `contracts/`. Its npm scripts invoke the package's
+local Forge binary:
 
 ```powershell
 cd .\contracts
@@ -112,5 +152,32 @@ npm run build
 npm test
 ```
 
-If Foundry is installed globally, the equivalent commands are `forge build`
-and `forge test` from the `contracts` directory.
+If Foundry is installed globally, run `forge build` and `forge test` from the
+`contracts` directory instead.
+
+The contract implementation is `contracts/src/TrustflowEscrow.sol`, with tests
+in `contracts/test/`. It uses OpenZeppelin's `SafeERC20` and
+`ReentrancyGuard`. Contract calls are not a substitute for off-chain
+communication or dispute resolution between the parties.
+
+## Project structure
+
+```text
+src/
+  app/                 Next.js App Router pages and application providers
+  components/
+    dashboard/         On-chain dashboard and filtering
+    escrow/            Create form and escrow details
+    landing/           Marketing page and illustrative preview
+    layout/            Shared page shells
+    motion/            Animation components
+    ui/                Reusable interface components
+    wallet/            Wallet connection UI
+    web3/              Transaction feedback
+  lib/web3/             Wagmi setup, contract ABI, reads, writes, and formatting
+  lib/sample-data.ts    Sample data for the UI preview
+
+contracts/
+  src/                 Solidity escrow contract
+  test/                Foundry contract tests
+```
