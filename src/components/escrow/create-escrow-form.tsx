@@ -12,11 +12,18 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
-import { getAddress, isAddress, keccak256, parseUnits, toBytes } from "viem";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { getAddress, isAddress, parseUnits } from "viem";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
 import { TransactionFeedback } from "@/components/web3/transaction-feedback";
+import {
+  buildEscrowMetadata,
+  getMetadataProjectRef,
+  getMetadataSharePath,
+  saveEscrowMetadata,
+  type EscrowMetadata,
+} from "@/lib/escrow-metadata";
 import { getCreatedEscrowId } from "@/lib/web3/escrow-events";
 import {
   trustflowContractAddress,
@@ -63,6 +70,22 @@ export function CreateEscrowForm() {
   const [nextId, setNextId] = useState(2);
   const [step, setStep] = useState<"edit" | "review">("edit");
   const [formError, setFormError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [submittedMetadata, setSubmittedMetadata] =
+    useState<EscrowMetadata | null>(null);
+
+  const draftMetadata = useMemo(
+    () =>
+      buildEscrowMetadata({
+        title: values.title,
+        description: values.description,
+        milestones: milestones.map(({ title, deadline }) => ({
+          title,
+          deadline,
+        })),
+      }),
+    [values.title, values.description, milestones],
+  );
 
   const updateValue = <K extends keyof DraftValues>(
     key: K,
@@ -175,20 +198,13 @@ export function CreateEscrowForm() {
     }
 
     try {
-      const metadata = JSON.stringify({
-        title: values.title.trim(),
-        description: values.description.trim(),
-        milestones: milestones.map(({ title, deadline }) => ({
-          title: title.trim(),
-          deadline,
-        })),
-      });
-      const projectRef = keccak256(toBytes(metadata));
+      const projectRef = getMetadataProjectRef(draftMetadata);
       const milestoneInputs = milestones.map((milestone) => ({
         amount: parseUnits(milestone.amount, tokenDecimals),
         deadline: BigInt(Math.floor(new Date(milestone.deadline).getTime() / 1000)),
       }));
 
+      setSubmittedMetadata(draftMetadata);
       await transaction.createEscrow(
         getAddress(values.freelancerAddress),
         projectRef,
@@ -212,6 +228,30 @@ export function CreateEscrowForm() {
       trustflowContractAddress,
     );
   }, [transaction.isConfirmed, transaction.receipt]);
+
+  useEffect(() => {
+    if (!transaction.isConfirmed || createdEscrowId === undefined) return;
+    if (!submittedMetadata) return;
+    saveEscrowMetadata(getMetadataProjectRef(submittedMetadata), submittedMetadata);
+  }, [transaction.isConfirmed, createdEscrowId, submittedMetadata]);
+
+  const sharePath =
+    createdEscrowId !== undefined && submittedMetadata
+      ? getMetadataSharePath(createdEscrowId, submittedMetadata)
+      : undefined;
+
+  const copyShareLink = async () => {
+    if (!sharePath) return;
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}${sharePath}`,
+      );
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
@@ -580,9 +620,10 @@ export function CreateEscrowForm() {
 
               <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-300/15 bg-amber-300/[0.05] p-3 text-[11px] leading-5 text-amber-100/80">
                 <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-200" />
-                The contract stores a project reference hash, milestone amounts,
-                and deadlines. The title and descriptions are not stored on-chain;
-                share those details with the freelancer separately.
+                The contract stores a hash of the project brief, milestone
+                amounts, and deadlines. The readable brief stays in this browser;
+                after creation you can share a link that carries it to the
+                freelancer without a backend.
               </div>
 
               <TransactionFeedback
@@ -655,6 +696,11 @@ export function CreateEscrowForm() {
                 Sepolia. It is not funded yet; approve the token and fund it from
                 the escrow details page.
               </p>
+              <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-slate-500">
+                Share the brief link so the freelancer sees the same title,
+                scope, and milestone names. It opens the escrow with the brief
+                attached; nothing extra is written on-chain.
+              </p>
               <div className="mx-auto mt-5 max-w-xl text-left">
                 <TransactionFeedback
                   errorMessage={transaction.errorMessage}
@@ -668,11 +714,20 @@ export function CreateEscrowForm() {
               <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
                 <Link
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-400 px-4 text-xs font-semibold text-slate-950 transition hover:bg-indigo-300"
-                  href={createdEscrowId ? `/escrow/${createdEscrowId}` : "/dashboard"}
+                  href={sharePath ?? (createdEscrowId ? `/escrow/${createdEscrowId}` : "/dashboard")}
                 >
                   View escrow
                   <ArrowRight aria-hidden="true" className="size-3.5" />
                 </Link>
+                {sharePath && (
+                  <button
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-white/10 px-4 text-xs font-medium text-slate-100 transition hover:bg-white/[0.05]"
+                    onClick={() => void copyShareLink()}
+                    type="button"
+                  >
+                    {copied ? "Link copied" : "Copy brief link"}
+                  </button>
+                )}
               </div>
             </motion.section>
           )}

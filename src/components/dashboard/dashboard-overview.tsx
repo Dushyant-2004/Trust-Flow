@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, WalletCards } from "lucide-react";
 import { useAccount } from "wagmi";
+import { loadEscrowMetadata } from "@/lib/escrow-metadata";
 import { getEscrowStatus, formatTokenAmount, shortenHash } from "@/lib/web3/escrow-format";
 import {
   trustflowContractAddress,
@@ -19,22 +20,44 @@ export function DashboardOverview() {
   const paymentToken = usePaymentToken();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All statuses");
+  const [briefTitles, setBriefTitles] = useState<Record<string, string>>({});
+
+  const briefKey = escrows
+    .map((escrow) => escrow.projectRef)
+    .join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    const titles: Record<string, string> = {};
+    for (const projectRef of briefKey.split(",").filter(Boolean)) {
+      const metadata = loadEscrowMetadata(projectRef);
+      if (metadata) titles[projectRef.toLowerCase()] = metadata.title;
+    }
+    queueMicrotask(() => {
+      if (!cancelled) setBriefTitles(titles);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [briefKey]);
 
   const filteredEscrows = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return escrows.filter((escrow) => {
+      const briefTitle = briefTitles[escrow.projectRef.toLowerCase()];
       const matchesQuery =
         !normalizedQuery ||
         escrow.id.toString().includes(normalizedQuery) ||
         escrow.client.toLowerCase().includes(normalizedQuery) ||
         escrow.freelancer.toLowerCase().includes(normalizedQuery) ||
-        escrow.projectRef.toLowerCase().includes(normalizedQuery);
+        escrow.projectRef.toLowerCase().includes(normalizedQuery) ||
+        Boolean(briefTitle?.toLowerCase().includes(normalizedQuery));
       const matchesStatus =
         statusFilter === "All statuses" ||
         getEscrowStatus(escrow.status) === statusFilter;
       return matchesQuery && matchesStatus;
     });
-  }, [escrows, query, statusFilter]);
+  }, [escrows, query, statusFilter, briefTitles]);
 
   const totalLocked = escrows.reduce(
     (total, escrow) =>
@@ -146,7 +169,7 @@ export function DashboardOverview() {
             <input
               className="h-10 w-full rounded-xl border border-white/[0.09] bg-white/[0.025] pl-9 pr-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-indigo-300/40"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search escrow ID, address, or project hash…"
+              placeholder="Search escrow ID, title, address, or project hash…"
               type="search"
               value={query}
             />
@@ -177,6 +200,7 @@ export function DashboardOverview() {
             {filteredEscrows.map((escrow) => {
               const isClient =
                 escrow.client.toLowerCase() === account.address?.toLowerCase();
+              const briefTitle = briefTitles[escrow.projectRef.toLowerCase()];
               const locked =
                 escrow.fundedAmount - escrow.releasedAmount - escrow.refundedAmount;
               return (
@@ -189,7 +213,7 @@ export function DashboardOverview() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-semibold text-white">
-                          Escrow #{escrow.id.toString()}
+                          {briefTitle ?? `Escrow #${escrow.id.toString()}`}
                         </h3>
                         <span className="rounded-full border border-white/[0.08] px-2.5 py-1 text-xs text-slate-300">
                           {getEscrowStatus(escrow.status)}
@@ -198,6 +222,11 @@ export function DashboardOverview() {
                           {isClient ? "Client" : "Freelancer"}
                         </span>
                       </div>
+                      {briefTitle && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Escrow #{escrow.id.toString()}
+                        </p>
+                      )}
                       <p className="mt-2 break-all font-mono text-xs text-slate-500">
                         Project ref {shortenHash(escrow.projectRef)}
                       </p>
@@ -223,7 +252,10 @@ export function DashboardOverview() {
         )}
 
         <p className="mt-5 text-xs leading-5 text-slate-500">
-          This dashboard reads escrow IDs sequentially from the contract. The current contract does not store human-readable project names or provide a paginated index.
+          This dashboard reads escrow IDs sequentially from the contract. The
+          contract does not store human-readable project names; titles appear
+          when a brief is available in this browser or was opened from a shared
+          brief link.
         </p>
       </section>
     </div>

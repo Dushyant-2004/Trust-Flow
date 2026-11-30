@@ -6,12 +6,23 @@ import { useAccount } from "wagmi";
 import { keccak256, toBytes, zeroHash } from "viem";
 import { TransactionFeedback } from "@/components/web3/transaction-feedback";
 import {
+  decodeMetadataFragment,
+  getMetadataProjectRef,
+  getMetadataSharePath,
+  loadEscrowMetadata,
+  saveEscrowMetadata,
+  type EscrowMetadata,
+} from "@/lib/escrow-metadata";
+import {
   formatDeadline,
   formatTokenAmount,
   getEscrowStatus,
   getMilestoneStatus,
+  isRefundProposalExpired,
+  REFUND_PROPOSAL_TIMEOUT_SECONDS,
   shortenHash,
 } from "@/lib/web3/escrow-format";
+import { shortenAddress } from "@/lib/web3/wallet-utils";
 import {
   trustflowContractAddress,
   trustflowContractError,
@@ -36,9 +47,74 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
   const transaction = useTrustflowTransactions();
   const [deliverableRefs, setDeliverableRefs] = useState<Record<number, string>>({});
   const [localError, setLocalError] = useState("");
+  const [brief, setBrief] = useState<{
+    metadata: EscrowMetadata;
+    source: "shared" | "local";
+  }>();
+  const [briefError, setBriefError] = useState("");
+  const [briefCopied, setBriefCopied] = useState(false);
   const refetchEscrow = details.refetch;
   const refetchBalance = paymentToken.refetchBalance;
   const refetchAllowance = paymentToken.refetchAllowance;
+  const projectRef = details.escrow?.projectRef;
+
+  useEffect(() => {
+    if (!projectRef) return;
+    let cancelled = false;
+
+    const resolveBrief = () => {
+      const hash = window.location.hash;
+      const fragment = hash.startsWith("#brief=")
+        ? hash.slice("#brief=".length)
+        : "";
+      if (fragment) {
+        const metadata = decodeMetadataFragment(fragment);
+        if (!metadata) {
+          if (!cancelled) {
+            setBrief(undefined);
+            setBriefError(
+              "This shared brief link is malformed or too large to read.",
+            );
+          }
+          return;
+        }
+        if (
+          getMetadataProjectRef(metadata) !== projectRef.toLowerCase()
+        ) {
+          if (!cancelled) {
+            setBrief(undefined);
+            setBriefError(
+              "This shared brief does not match the on-chain project reference. It may have been edited, so it is not shown.",
+            );
+          }
+          return;
+        }
+        if (!cancelled) {
+          setBrief({ metadata, source: "shared" });
+          setBriefError("");
+          saveEscrowMetadata(projectRef, metadata);
+        }
+        return;
+      }
+
+      const localMetadata = loadEscrowMetadata(projectRef);
+      if (!cancelled) {
+        setBrief(
+          localMetadata
+            ? { metadata: localMetadata, source: "local" }
+            : undefined,
+        );
+        setBriefError("");
+      }
+    };
+
+    resolveBrief();
+    window.addEventListener("hashchange", resolveBrief);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("hashchange", resolveBrief);
+    };
+  }, [projectRef]);
 
   useEffect(() => {
     if (!transaction.isConfirmed) return;
@@ -98,6 +174,11 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
   const insufficientBalance =
     paymentToken.balance !== undefined &&
     paymentToken.balance < escrow.totalAmount;
+  const isActionDisabled =
+    !account.isConnected ||
+    isWrongNetwork ||
+    transaction.isWalletPending ||
+    transaction.isConfirming;
 
   const approveToken = () => {
     setLocalError("");
@@ -144,6 +225,18 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
       BigInt(milestoneId),
       keccak256(toBytes(reference)),
     );
+  };
+
+  const copyBriefLink = async (metadata: EscrowMetadata) => {
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}${getMetadataSharePath(escrowId, metadata)}`,
+      );
+      setBriefCopied(true);
+      window.setTimeout(() => setBriefCopied(false), 2000);
+    } catch {
+      setBriefCopied(false);
+    }
   };
 
   return (
@@ -197,10 +290,76 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
         </dl>
         <p className="mt-4 rounded-lg border border-amber-300/10 bg-amber-300/[0.035] p-3 text-xs leading-5 text-amber-100/80">
           The contract stores the project reference hash, amounts, deadlines,
-          and statuses. Human-readable project and milestone descriptions are
-          not stored on-chain.
+          and statuses. The readable brief lives off-chain and is checked
+          against that hash before it is shown.
         </p>
       </section>
+
+      {brief && (
+        <section className="surface-card space-y-4 rounded-2xl p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+            <div>
+              <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">
+                Project brief
+              </p>
+              <h3 className="mt-2 text-xl font-semibold text-white">
+                {brief.metadata.title}
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-emerald-300/20 bg-emerald-300/[0.08] px-2.5 py-1 text-[10px] font-medium text-emerald-200">
+                {brief.source === "shared"
+                  ? "Verified against on-chain hash"
+                  : "Saved in this browser"}
+              </span>
+              <button
+                className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-white/[0.05]"
+                onClick={() => void copyBriefLink(brief.metadata)}
+                type="button"
+              >
+                {briefCopied ? "Link copied" : "Copy brief link"}
+              </button>
+            </div>
+          </div>
+          <p className="whitespace-pre-wrap text-sm leading-6 text-slate-300">
+            {brief.metadata.description}
+          </p>
+          {brief.metadata.milestones.length > 0 && (
+            <div className="border-t border-white/[0.07] pt-4">
+              <h4 className="text-xs font-semibold text-white">
+                Agreed milestones
+              </h4>
+              <ol className="mt-2 grid gap-1.5 text-xs text-slate-400">
+                {brief.metadata.milestones.map((milestone, index) => (
+                  <li className="flex items-start gap-2" key={index}>
+                    <span className="font-mono text-[10px] text-slate-600">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <span>
+                      {milestone.title}
+                      {milestone.deadline ? (
+                        <span className="text-slate-600">
+                          {" "}
+                          · due {milestone.deadline.replace("T", " ")}
+                        </span>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </section>
+      )}
+
+      {briefError && (
+        <p
+          className="rounded-xl border border-amber-300/20 bg-amber-300/[0.05] p-3 text-xs leading-5 text-amber-100"
+          role="alert"
+        >
+          {briefError}
+        </p>
+      )}
 
       {isClient && isCreated && (
         <section className="surface-card space-y-4 rounded-2xl p-5">
@@ -266,13 +425,27 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
             const milestone = result.result;
             const isPending = milestone.status === 0;
             const isSubmitted = milestone.status === 1;
+            const isRefundProposed = milestone.status === 2;
+            const isRefundProposer =
+              account.address?.toLowerCase() ===
+              milestone.refundProposer.toLowerCase();
+            const refundExpired =
+              isRefundProposed &&
+              isRefundProposalExpired(milestone.refundProposedAt);
+            const canProposeRefund =
+              isActive &&
+              (isClient || isFreelancer) &&
+              (isPending || isSubmitted);
             return (
               <article className="surface-card space-y-4 rounded-2xl p-4 sm:p-5" key={index}>
                 <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
                   <div>
-                    <h4 className="font-semibold text-white">Milestone {index + 1}</h4>
+                    <h4 className="font-semibold text-white">
+                      {brief?.metadata.milestones[index]?.title ??
+                        `Milestone ${index + 1}`}
+                    </h4>
                     <p className="mt-1 text-sm text-slate-400">
-                      Due {formatDeadline(milestone.deadline)}
+                      Milestone {index + 1} · due {formatDeadline(milestone.deadline)}
                     </p>
                     {milestone.deliverableRef !== zeroHash && (
                       <p className="mt-2 break-all font-mono text-xs text-slate-500">
@@ -329,12 +502,7 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                   <div className="border-t border-white/[0.07] pt-4">
                     <button
                       className="rounded-lg bg-emerald-300 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-50"
-                      disabled={
-                        !account.isConnected ||
-                        isWrongNetwork ||
-                        transaction.isWalletPending ||
-                        transaction.isConfirming
-                      }
+                      disabled={isActionDisabled}
                       onClick={() =>
                         void transaction.approveMilestone(escrowId, BigInt(index))
                       }
@@ -342,6 +510,101 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                     >
                       Approve and release payment
                     </button>
+                  </div>
+                )}
+
+                {canProposeRefund && (
+                  <div className="border-t border-white/[0.07] pt-4">
+                    <button
+                      className="rounded-lg border border-amber-300/20 px-3 py-2 text-sm font-medium text-amber-100 transition hover:bg-amber-300/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={isActionDisabled}
+                      onClick={() =>
+                        void transaction.proposeRefund(escrowId, BigInt(index))
+                      }
+                      type="button"
+                    >
+                      Propose refund
+                    </button>
+                    <p className="mt-2 text-xs leading-5 text-slate-500">
+                      Refunds require the other participant&apos;s confirmation.
+                      No funds move until then.
+                    </p>
+                  </div>
+                )}
+
+                {isRefundProposed && (
+                  <div className="space-y-3 border-t border-white/[0.07] pt-4">
+                    <div className="rounded-lg border border-amber-300/15 bg-amber-300/[0.04] p-3 text-xs leading-5 text-amber-100/80">
+                      <p>
+                        Refund proposed by{" "}
+                        {shortenAddress(milestone.refundProposer)}.
+                        {isRefundProposer
+                          ? " The other participant must confirm it."
+                          : " Confirm it to return this milestone's amount to the client."}
+                      </p>
+                      <p className="mt-1">
+                        Proposal expires{" "}
+                        {formatDeadline(
+                          BigInt(
+                            Number(milestone.refundProposedAt) +
+                              REFUND_PROPOSAL_TIMEOUT_SECONDS,
+                          ),
+                        )}
+                        .
+                      </p>
+                    </div>
+
+                    {isRefundProposer && !refundExpired && (
+                      <button
+                        className="rounded-lg border border-white/10 px-3 py-2 text-sm font-medium text-slate-100 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={isActionDisabled}
+                        onClick={() =>
+                          void transaction.cancelRefundProposal(
+                            escrowId,
+                            BigInt(index),
+                          )
+                        }
+                        type="button"
+                      >
+                        Cancel refund proposal
+                      </button>
+                    )}
+
+                    {!isRefundProposer &&
+                      (isClient || isFreelancer) &&
+                      !refundExpired && (
+                        <button
+                          className="rounded-lg bg-amber-300 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50"
+                          disabled={isActionDisabled}
+                          onClick={() =>
+                            void transaction.confirmRefund(
+                              escrowId,
+                              BigInt(index),
+                            )
+                          }
+                          type="button"
+                        >
+                          Confirm refund (
+                          {formatTokenAmount(milestone.amount, tokenDecimals)}{" "}
+                          {paymentToken.symbol})
+                        </button>
+                      )}
+
+                    {refundExpired && (
+                      <button
+                        className="rounded-lg border border-amber-300/20 px-3 py-2 text-sm font-medium text-amber-100 transition hover:bg-amber-300/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={isActionDisabled}
+                        onClick={() =>
+                          void transaction.expireRefundProposal(
+                            escrowId,
+                            BigInt(index),
+                          )
+                        }
+                        type="button"
+                      >
+                        Clear expired proposal
+                      </button>
+                    )}
                   </div>
                 )}
               </article>

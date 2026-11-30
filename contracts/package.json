@@ -5,7 +5,10 @@
   "description": "Foundry smart contracts for the TRUSTFLOW escrow MVP",
   "scripts": {
     "build": "node ./node_modules/@foundry-rs/forge/bin.mjs build",
-    "test": "node ./node_modules/@foundry-rs/forge/bin.mjs test"
+    "test": "node ./node_modules/@foundry-rs/forge/bin.mjs test",
+    "deploy:sepolia": "node ./scripts/deploy.mjs",
+    "deploy:sepolia:write-env": "node ./scripts/deploy.mjs --write-env",
+    "deploy:dry-run": "node ./scripts/deploy.mjs --dry-run"
   },
   "devDependencies": {
     "@foundry-rs/forge": "1.7.1"

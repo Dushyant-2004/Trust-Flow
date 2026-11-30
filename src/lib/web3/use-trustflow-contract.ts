@@ -138,6 +138,50 @@ export function useTrustflowTransactions() {
       }),
     );
 
+  const proposeRefund = (escrowId: bigint, milestoneId: bigint) =>
+    execute(() =>
+      writeContractAsync({
+        address: getEscrowAddress(),
+        abi: trustflowEscrowAbi,
+        functionName: "proposeRefund",
+        args: [escrowId, milestoneId],
+        chainId: trustflowChain.id,
+      }),
+    );
+
+  const confirmRefund = (escrowId: bigint, milestoneId: bigint) =>
+    execute(() =>
+      writeContractAsync({
+        address: getEscrowAddress(),
+        abi: trustflowEscrowAbi,
+        functionName: "confirmRefund",
+        args: [escrowId, milestoneId],
+        chainId: trustflowChain.id,
+      }),
+    );
+
+  const cancelRefundProposal = (escrowId: bigint, milestoneId: bigint) =>
+    execute(() =>
+      writeContractAsync({
+        address: getEscrowAddress(),
+        abi: trustflowEscrowAbi,
+        functionName: "cancelRefundProposal",
+        args: [escrowId, milestoneId],
+        chainId: trustflowChain.id,
+      }),
+    );
+
+  const expireRefundProposal = (escrowId: bigint, milestoneId: bigint) =>
+    execute(() =>
+      writeContractAsync({
+        address: getEscrowAddress(),
+        abi: trustflowEscrowAbi,
+        functionName: "expireRefundProposal",
+        args: [escrowId, milestoneId],
+        chainId: trustflowChain.id,
+      }),
+    );
+
   const approvePaymentToken = (tokenAddress: Address, amount: bigint) =>
     execute(() =>
       writeContractAsync({
@@ -172,6 +216,10 @@ export function useTrustflowTransactions() {
     fundEscrow,
     submitMilestone,
     approveMilestone,
+    proposeRefund,
+    confirmRefund,
+    cancelRefundProposal,
+    expireRefundProposal,
     approvePaymentToken,
   };
 }

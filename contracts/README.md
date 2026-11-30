@@ -29,16 +29,73 @@ The configured token must be a trusted, non-rebasing ERC-20. Funding rejects
 fee-on-transfer behavior. Direct token transfers to the contract are not
 accounted as escrow deposits and cannot be withdrawn.
 
-## Arbitrum Sepolia deployment preparation
+## Deploy to Arbitrum Sepolia
 
-The initial MVP is configured to use Circle USDC on Arbitrum Sepolia
-(chain ID `421614`). Circle's testnet token has no monetary value. The token
-address is recorded in `.env.example`; the escrow constructor receives this
-address and fixes it permanently for that deployment.
+The MVP is configured for Circle USDC on Arbitrum Sepolia (chain ID `421614`).
+Circle's testnet token has no monetary value. The escrow constructor receives
+the token address and fixes it permanently for that deployment.
 
-Before deploying, copy `.env.example` to `.env` in this directory and verify
-the RPC endpoint and token address. `.env` is ignored by Git; do not add wallet
-private keys or recovery phrases to it. No deployment has been run.
+The deployment runner validates the RPC chain and token contract, simulates the
+deployment, and can write the resulting address into the web app's `.env.local`.
+
+```powershell
+cd .\contracts
+npm install
+Copy-Item .env.example .env
+```
+
+Edit `.env` and set at least one signer:
+
+```text
+PRIVATE_KEY=0x...          # testnet-only deployer key
+# or
+FOUNDRY_ACCOUNT=my-key     # Foundry keystore account name
+```
+
+Optional keys:
+
+- `ARBITRUM_SEPOLIA_RPC_URL` — defaults to the public RPC in `.env.example`
+- `ARBITRUM_SEPOLIA_USDC_ADDRESS` — defaults to Circle USDC
+- `ARBISCAN_API_KEY` — enables automatic source verification
+
+The deployer needs Arbitrum Sepolia ETH for gas. Public faucets include the
+[Alchemy Arbitrum Sepolia faucet](https://www.alchemy.com/faucets/arbitrum-sepolia)
+and the [QuickNode faucet](https://faucet.quicknode.com/arbitrum/sepolia). Get
+test USDC from the [Circle faucet](https://faucet.circle.com). If the public RPC
+is rate-limited, set `ARBITRUM_SEPOLIA_RPC_URL` to an Alchemy, Infura, or
+QuickNode endpoint.
+
+Simulate first (no signer or gas required):
+
+```powershell
+npm run deploy:dry-run
+```
+
+Deploy and write the address to the repository-root `.env.local`:
+
+```powershell
+npm run deploy:sepolia:write-env
+```
+
+Then restart the web app from the repository root with `npm run dev`.
+
+Useful flags:
+
+| Flag | Effect |
+| --- | --- |
+| `--dry-run` | Simulate only; no transaction is broadcast |
+| `--write-env` | Upsert `NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS` in `.env.local` |
+| `--no-verify` | Skip Etherscan verification |
+| `--verify` | Require verification; needs `ARBISCAN_API_KEY` |
+| `--skip-checks` | Skip the RPC chain/token checks (not recommended) |
+
+PowerShell can drop arguments after `--` when calling npm scripts. Prefer the
+dedicated scripts (`deploy:dry-run`, `deploy:sepolia:write-env`) or wrap the
+command with `cmd /c`.
+
+Deployment artifacts are written to `contracts/broadcast/`, which is git-ignored.
+Keep the deployed address for your submission or demo notes. The escrow address
+is not a secret, but `.env` (with the private key) is.
 
 The contract already uses OpenZeppelin `SafeERC20` for token transfers.
 
@@ -50,6 +107,9 @@ From this directory:
 npm install
 npm run build
 npm test
+npm run deploy:dry-run
+npm run deploy:sepolia:write-env
 ```
 
-With Foundry installed globally, use `forge build` and `forge test`.
+With Foundry installed globally, use `forge build`, `forge test`, and
+`forge script script/Deploy.s.sol:Deploy`.

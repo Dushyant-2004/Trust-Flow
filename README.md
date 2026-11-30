@@ -10,6 +10,10 @@ escrow creation, and escrow detail flows can read from and submit transactions
 to a configured deployment on Arbitrum Sepolia. This is a testnet MVP, not a
 production payment service.
 
+> **Hackathon demo:** see [`DEMO.md`](./DEMO.md) for a 3-minute demo script,
+> setup checklist, and judge talking points, plus [`PITCH.md`](./PITCH.md) for
+> slide copy and Q&A prep.
+
 ## What you can do
 
 - Connect a MetaMask wallet on Arbitrum Sepolia.
@@ -18,13 +22,16 @@ production payment service.
 - Fund a created agreement with the ERC-20 token configured by the contract.
 - Submit a deliverable reference as the freelancer and approve submitted work
   as the client.
+- Propose, confirm, cancel, or clear a mutual milestone refund.
+- Read a project brief that is verified against the on-chain project reference,
+  and share it with the other participant through a link.
 - View agreements involving the connected wallet, search and filter them, and
   inspect milestone status and remaining locked funds.
 - Compile and test the Solidity contract locally with Foundry.
 
-The web app currently exposes creation, funding, milestone submission, and
-client approval. The contract also supports mutual milestone refunds, but that
-flow is not yet available in the web interface.
+The web app exposes creation, funding, milestone submission, client approval,
+and mutual refunds. Either participant can propose a refund for an unpaid
+milestone; the other must confirm before funds return to the client.
 
 ## Routes
 
@@ -62,19 +69,23 @@ moves funds.
 
 - The contract stores a `bytes32` project reference, milestone amounts,
   deadlines, and statuses. It does not store human-readable project titles,
-  descriptions, or milestone names. The create form hashes project metadata
-  before sending the reference to the contract.
+  descriptions, or milestone names. The create form hashes a canonical project
+  brief before sending the reference to the contract, then keeps the readable
+  brief in browser storage and offers a share link that carries it in the URL
+  fragment. The escrow page verifies any displayed brief against the on-chain
+  reference hash.
 - Milestone submission stores only a hash of the supplied deliverable
-  reference. Share project details and actual deliverable URLs or identifiers
-  with the other participant separately.
+  reference. Share the actual deliverable URLs or identifiers with the other
+  participant separately.
 - The dashboard currently reads escrow IDs sequentially from the contract.
   This straightforward MVP approach is not indexed or paginated and may not
   scale to a large deployment.
 - The landing page's sample agreement and project figures are illustrative;
   they do not represent on-chain data.
-- This repository does not include a deployed escrow address. Contract actions
-  stay unavailable until you configure one. Use testnet tokens only, and do
-  not use this prototype to manage real funds.
+- This repository does not include a pre-deployed escrow address. Run the
+  deployment steps below, then set `NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS`.
+  Contract actions stay unavailable until you configure one. Use testnet tokens
+  only, and do not use this prototype to manage real funds.
 
 ## Requirements
 
@@ -112,7 +123,21 @@ npm run lint
 
 ## Configure a testnet deployment
 
-Copy `.env.example` to `.env.local` and set the escrow contract address:
+Deploy the escrow contract first (see `contracts/README.md` for details):
+
+```powershell
+cd .\contracts
+npm install
+Copy-Item .env.example .env
+# add PRIVATE_KEY (testnet only) or FOUNDRY_ACCOUNT to .env
+npm run deploy:dry-run
+npm run deploy:sepolia:write-env
+```
+
+Then start the app from the repository root with `npm run dev`.
+
+If you deployed manually, copy `.env.example` to `.env.local` and set the escrow
+address:
 
 ```text
 NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS=0x...
