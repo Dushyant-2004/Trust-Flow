@@ -183,6 +183,11 @@ const CSS = [
   ".hrh-drop-title{display:block;font-size:15px;font-weight:700;color:#f4f1e8}",
   ".hrh-drop-desc{display:block;margin-top:3px;font-size:13px;line-height:1.45;color:#a9c3b9;white-space:normal}",
   ".hrh-foot{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:var(--hrh-g)}",
+  ".hrh-foot-main{display:flex;flex-direction:column;gap:clamp(18px,2.2vw,32px)}",
+  ".hrh-facts{display:flex;flex-wrap:wrap;gap:clamp(20px,3vw,54px);margin:0;padding-top:clamp(14px,1.6vw,22px);border-top:1px solid rgba(244,241,232,.16)}",
+  ".hrh-facts>div{display:flex;flex-direction:column;gap:7px}",
+  ".hrh-facts dt{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;line-height:1;color:#7f9c92}",
+  ".hrh-facts dd{margin:0;font-family:Anton,Impact,'Arial Narrow',sans-serif;font-size:clamp(26px,3.1vw,44px);font-weight:400;line-height:.95;letter-spacing:-.01em;text-transform:uppercase;color:#5eead4}",
   ".hrh-bio{margin:0;max-width:24em;font-size:clamp(14px,1.3vw,19px);font-weight:600;line-height:1.22;letter-spacing:-0.01em}",
   ".hrh-hint{font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1;white-space:nowrap}",
   ".hrh-count{position:absolute;left:0;top:0;z-index:3;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1;white-space:nowrap}",
@@ -695,7 +700,23 @@ export default function HelixRibbonHero({
         ) : null}
 
         <div ref={footRef} className="hrh-foot">
-          <p className="hrh-bio hrh-fade">{bio}</p>
+          <div className="hrh-foot-main">
+            <dl className="hrh-facts hrh-fade">
+              <div>
+                <dt>Escrow</dt>
+                <dd>On-chain</dd>
+              </div>
+              <div>
+                <dt>Payout</dt>
+                <dd>Per approval</dd>
+              </div>
+              <div>
+                <dt>Network</dt>
+                <dd>Arbitrum Sepolia</dd>
+              </div>
+            </dl>
+            <p className="hrh-bio hrh-fade">{bio}</p>
+          </div>
           <span className="hrh-hint hrh-fade">{scrollHint}</span>
         </div>
 

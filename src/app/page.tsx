@@ -82,8 +82,8 @@ export default function Home() {
         ]}
         signIn={{ label: "Sign In", href: "/dashboard" }}
         cta={{ label: "Get Started", href: "/create-escrow" }}
-        count="( 06 stages )"
-        bio="TRUSTFLOW is milestone-based escrow for independent work — agree the scope, fund the milestones, and release payment stage by stage."
+        count=""
+        bio="Money sits in escrow, not in a promise. TRUSTFLOW locks each milestone's payment up front and releases it when the work is approved — clients pay for what ships, freelancers get paid when it does."
         scrollHint="Scroll to see the flow"
         background="#06120f"
         foreground="#f4f1e8"
@@ -100,9 +100,9 @@ const footerLinks = [
 ];
 
 const footerSocial = [
-  { label: "Arbitrum Sepolia explorer", href: "https://sepolia.arbiscan.io", Icon: ExternalLink },
-  { label: "MetaMask wallet", href: "https://metamask.io", Icon: Wallet },
-  { label: "Arbitrum documentation", href: "https://docs.arbitrum.io", Icon: BookOpen },
+  { label: "Arbitrum Sepolia explorer", hint: "Sepolia block explorer", href: "https://sepolia.arbiscan.io", Icon: ExternalLink },
+  { label: "MetaMask wallet", hint: "MetaMask wallet", href: "https://metamask.io", Icon: Wallet },
+  { label: "Arbitrum documentation", hint: "Arbitrum docs", href: "https://docs.arbitrum.io", Icon: BookOpen },
 ];
 
 const footerFacts = [
@@ -117,38 +117,47 @@ function SiteFooter() {
       <div className="w-full px-[clamp(16px,2.2vw,32px)] pt-[clamp(32px,4vw,56px)]">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
           <div>
-            <p className="text-[15px] font-semibold text-[#5eead4]">© 2026 TRUSTFLOW LLC</p>
-            <div className="mt-5 flex gap-3">
-              {footerSocial.map(({ label, href, Icon }) => (
+            <p className="text-[18px] font-semibold text-[#5eead4]">© 2026 TRUSTFLOW LLC</p>
+            <div className="mt-12 flex gap-3">
+              {footerSocial.map(({ label, hint, href, Icon }) => (
                 <a
                   key={label}
                   href={href}
                   target="_blank"
                   rel="noreferrer"
                   aria-label={label}
-                  className="inline-flex size-11 items-center justify-center rounded-[10px] border border-white/[0.14] text-[#f4f1e8] transition-colors hover:border-[#5eead4]/60 hover:bg-[#5eead4]/10 hover:text-[#5eead4]"
+                  className="group relative inline-flex size-11 items-center justify-center rounded-[10px] border border-white/[0.14] text-[#f4f1e8] transition-colors hover:border-[#5eead4]/60 hover:bg-[#5eead4]/10 hover:text-[#5eead4]"
                 >
-                  <Icon aria-hidden className="size-[18px]" />
+                  <Icon
+                    aria-hidden
+                    className="size-[18px] transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-110"
+                  />
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute bottom-[calc(100%+8px)] left-0 z-10 translate-y-1 whitespace-nowrap rounded-md border border-[#5eead4]/25 bg-[#0c211c] px-2.5 py-1.5 text-[14px] font-semibold text-[#f4f1e8] opacity-0 shadow-lg transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100"
+                  >
+                    {hint}
+                  </span>
                 </a>
               ))}
             </div>
-            <p className="mt-6 text-[15px] leading-6 text-[#9fb8ae]">
+            <p className="mt-6 text-[19px] leading-7 text-[#9fb8ae]">
               Milestone escrow for independent work
             </p>
-            <p className="text-[15px] leading-6 text-[#9fb8ae]">
+            <p className="text-[19px] leading-7 text-[#9fb8ae]">
               Part of the <span className="font-semibold text-[#f4f1e8]">TRUSTFLOW</span> testnet
               prototype
             </p>
           </div>
 
           <nav aria-label="Footer" className="border-t border-white/[0.14] pt-4">
-            <h2 className="text-[15px] font-medium text-[#5eead4]">Our Product</h2>
+            <h2 className="text-[19px] font-medium text-[#5eead4]">Our Product</h2>
             <ul className="mt-5 space-y-4">
               {footerLinks.map((l) => (
                 <li key={l.label}>
                   <a
                     href={l.href}
-                    className="text-[17px] text-[#e8e4d9] transition-colors hover:text-[#5eead4]"
+                    className="text-[21px] text-[#e8e4d9] transition-colors hover:text-[#5eead4]"
                   >
                     {l.label}
                   </a>
@@ -158,10 +167,10 @@ function SiteFooter() {
           </nav>
 
           <div className="border-t border-white/[0.14] pt-4">
-            <h2 className="text-[15px] font-medium text-[#5eead4]">Network</h2>
+            <h2 className="text-[19px] font-medium text-[#5eead4]">Network</h2>
             <ul className="mt-5 space-y-4">
               {footerFacts.map((fact) => (
-                <li key={fact} className="text-[17px] text-[#e8e4d9]">
+                <li key={fact} className="text-[21px] text-[#e8e4d9]">
                   {fact}
                 </li>
               ))}
