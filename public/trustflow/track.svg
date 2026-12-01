@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" width="720" height="480" role="img" aria-label="Track every milestone and payment in one place">
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="720" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6366f1"/><stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.55" cy="0.4" r="0.7">
+      <stop stop-color="#6366f1" stop-opacity="0.28"/><stop offset="1" stop-color="#0b1020" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="720" height="480" fill="#0b1020"/>
+  <g stroke="#ffffff" stroke-opacity="0.05">
+    <path d="M0 120H720M0 240H720M0 360H720M180 0V480M360 0V480M540 0V480"/>
+  </g>
+  <rect width="720" height="480" fill="url(#glow)"/>
+  <g font-family="'Inter Tight',system-ui,sans-serif" fill="#f7f3ee">
+    <text x="48" y="64" font-size="15" font-weight="700" letter-spacing="2.5" fill="#a5b4fc">TRUSTFLOW</text>
+    <text x="672" y="64" font-size="15" font-weight="700" fill="#64748b" text-anchor="end">06 / 06</text>
+    <text x="48" y="416" font-size="42" font-weight="700" letter-spacing="2">TRACK</text>
+    <text x="48" y="448" font-size="17" font-weight="500" fill="#94a3b8">Every stage in one view</text>
+  </g>
+  <g>
+    <rect x="244" y="118" width="392" height="248" rx="18" fill="#111a33" stroke="#6366f1" stroke-opacity="0.45" stroke-width="2"/>
+    <rect x="272" y="146" width="120" height="12" rx="6" fill="#334155"/>
+    <circle cx="322" cy="242" r="44" fill="none" stroke="#1e293b" stroke-width="16"/>
+    <circle cx="322" cy="242" r="44" fill="none" stroke="url(#a)" stroke-width="16" stroke-linecap="round" stroke-dasharray="166 277" transform="rotate(-90 322 242)"/>
+    <rect x="414" y="196" width="26" height="74" rx="6" fill="#4338ca"/>
+    <rect x="452" y="168" width="26" height="102" rx="6" fill="#6366f1"/>
+    <rect x="490" y="216" width="26" height="54" rx="6" fill="#818cf8"/>
+    <rect x="528" y="184" width="26" height="86" rx="6" fill="#a78bfa"/>
+    <rect x="272" y="304" width="336" height="12" rx="6" fill="#1e293b"/>
+    <rect x="272" y="304" width="228" height="12" rx="6" fill="url(#a)"/>
+    <circle cx="500" cy="310" r="10" fill="#0b1020" stroke="#a78bfa" stroke-width="3"/>
+    <rect x="272" y="336" width="90" height="10" rx="5" fill="#334155"/>
+    <rect x="518" y="336" width="90" height="10" rx="5" fill="#1e293b"/>
+  </g>
+</svg>

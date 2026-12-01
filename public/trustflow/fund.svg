@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" width="720" height="480" role="img" aria-label="Fund the milestones: funds locked in escrow">
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="720" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6366f1"/><stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.55" cy="0.4" r="0.7">
+      <stop stop-color="#6366f1" stop-opacity="0.28"/><stop offset="1" stop-color="#0b1020" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="720" height="480" fill="#0b1020"/>
+  <g stroke="#ffffff" stroke-opacity="0.05">
+    <path d="M0 120H720M0 240H720M0 360H720M180 0V480M360 0V480M540 0V480"/>
+  </g>
+  <rect width="720" height="480" fill="url(#glow)"/>
+  <g font-family="'Inter Tight',system-ui,sans-serif" fill="#f7f3ee">
+    <text x="48" y="64" font-size="15" font-weight="700" letter-spacing="2.5" fill="#a5b4fc">TRUSTFLOW</text>
+    <text x="672" y="64" font-size="15" font-weight="700" fill="#64748b" text-anchor="end">02 / 06</text>
+    <text x="48" y="416" font-size="42" font-weight="700" letter-spacing="2">FUND</text>
+    <text x="48" y="448" font-size="17" font-weight="500" fill="#94a3b8">Locked in escrow up front</text>
+  </g>
+  <g>
+    <g>
+      <circle cx="296" cy="300" r="40" fill="#4338ca" fill-opacity="0.45"/>
+      <circle cx="296" cy="300" r="40" fill="none" stroke="#818cf8" stroke-width="3"/>
+      <circle cx="296" cy="300" r="26" fill="none" stroke="#a78bfa" stroke-width="2" stroke-opacity="0.7"/>
+      <rect x="290" y="286" width="12" height="28" rx="6" fill="#c7d2fe"/>
+    </g>
+    <g>
+      <circle cx="600" cy="196" r="34" fill="#4338ca" fill-opacity="0.45"/>
+      <circle cx="600" cy="196" r="34" fill="none" stroke="#818cf8" stroke-width="3"/>
+      <rect x="595" y="183" width="10" height="26" rx="5" fill="#c7d2fe"/>
+    </g>
+    <rect x="392" y="196" width="150" height="140" rx="20" fill="#111a33" stroke="url(#a)" stroke-width="3"/>
+    <rect x="412" y="216" width="110" height="100" rx="10" fill="#1e1b4b" fill-opacity="0.6" stroke="#4338ca" stroke-width="1.5"/>
+    <circle cx="467" cy="266" r="16" fill="none" stroke="#a78bfa" stroke-width="3"/>
+    <path d="M467 258v16M459 266h16" stroke="#a78bfa" stroke-width="3" stroke-linecap="round"/>
+    <path d="M421 196v-30a46 46 0 0 1 92 0v30" fill="none" stroke="#a78bfa" stroke-width="16" stroke-linecap="round"/>
+    <circle cx="467" cy="266" r="3" fill="#c7d2fe"/>
+  </g>
+</svg>

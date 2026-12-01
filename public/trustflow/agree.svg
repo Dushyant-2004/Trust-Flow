@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" width="720" height="480" role="img" aria-label="Agree the work: milestones, amounts and deadlines">
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="720" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6366f1"/><stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.55" cy="0.4" r="0.7">
+      <stop stop-color="#6366f1" stop-opacity="0.28"/><stop offset="1" stop-color="#0b1020" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="720" height="480" fill="#0b1020"/>
+  <g stroke="#ffffff" stroke-opacity="0.05">
+    <path d="M0 120H720M0 240H720M0 360H720M180 0V480M360 0V480M540 0V480"/>
+  </g>
+  <rect width="720" height="480" fill="url(#glow)"/>
+  <g font-family="'Inter Tight',system-ui,sans-serif" fill="#f7f3ee">
+    <text x="48" y="64" font-size="15" font-weight="700" letter-spacing="2.5" fill="#a5b4fc">TRUSTFLOW</text>
+    <text x="672" y="64" font-size="15" font-weight="700" fill="#64748b" text-anchor="end">01 / 06</text>
+    <text x="48" y="416" font-size="42" font-weight="700" letter-spacing="2">AGREE</text>
+    <text x="48" y="448" font-size="17" font-weight="500" fill="#94a3b8">Milestones, amounts, deadlines</text>
+  </g>
+  <g>
+    <rect x="330" y="108" width="262" height="236" rx="16" fill="#111a33" stroke="#6366f1" stroke-opacity="0.55"/>
+    <rect x="330" y="108" width="262" height="46" rx="16" fill="#6366f1" fill-opacity="0.18"/>
+    <rect x="330" y="154" width="262" height="2" fill="#6366f1" fill-opacity="0.35"/>
+    <circle cx="356" cy="131" r="10" fill="url(#a)"/>
+    <rect x="376" y="126" width="96" height="10" rx="5" fill="#334155"/>
+    <g>
+      <circle cx="372" cy="192" r="12" fill="#6366f1" fill-opacity="0.15" stroke="#818cf8" stroke-width="1.5"/>
+      <path d="M366 191l4 5 8-10" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="396" y="186" width="130" height="10" rx="5" fill="#334155"/>
+      <rect x="548" y="184" width="34" height="14" rx="7" fill="#1e293b"/>
+    </g>
+    <g>
+      <circle cx="372" cy="234" r="12" fill="#6366f1" fill-opacity="0.15" stroke="#818cf8" stroke-width="1.5"/>
+      <path d="M366 233l4 5 8-10" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="396" y="228" width="110" height="10" rx="5" fill="#334155"/>
+      <rect x="548" y="226" width="34" height="14" rx="7" fill="#1e293b"/>
+    </g>
+    <g>
+      <circle cx="372" cy="276" r="12" fill="#6366f1" fill-opacity="0.15" stroke="#818cf8" stroke-width="1.5"/>
+      <path d="M366 275l4 5 8-10" fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="396" y="270" width="140" height="10" rx="5" fill="#334155"/>
+      <rect x="548" y="268" width="34" height="14" rx="7" fill="#1e293b"/>
+    </g>
+    <g>
+      <circle cx="372" cy="318" r="12" fill="none" stroke="#475569" stroke-width="1.5"/>
+      <rect x="396" y="312" width="120" height="10" rx="5" fill="#1e293b"/>
+      <rect x="548" y="310" width="34" height="14" rx="7" fill="#1e293b"/>
+    </g>
+  </g>
+</svg>
