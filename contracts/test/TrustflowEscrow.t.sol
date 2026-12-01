@@ -450,6 +450,192 @@ contract TrustflowEscrowTest {
         );
     }
 
+    function testCancelUnfundedEscrowClosesDeadEscrow() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        vm.warp(block.timestamp + 2 days);
+
+        vm.prank(CLIENT);
+        escrow.cancelUnfundedEscrow(escrowId);
+
+        require(
+            escrow.getEscrow(escrowId).status == TrustflowEscrow.EscrowStatus.Cancelled,
+            "unfunded escrow not cancelled"
+        );
+        require(token.balanceOf(address(escrow)) == 0, "cancelling moved funds");
+
+        vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
+        vm.prank(CLIENT);
+        escrow.cancelUnfundedEscrow(escrowId);
+    }
+
+    function testCancelUnfundedEscrowRevertsAtOrBeforeDeadline() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        uint64 firstDeadline = escrow.getMilestone(escrowId, 0).deadline;
+
+        vm.expectRevert(TrustflowEscrow.DeadlineNotPassed.selector);
+        vm.prank(CLIENT);
+        escrow.cancelUnfundedEscrow(escrowId);
+
+        vm.warp(firstDeadline);
+
+        vm.expectRevert(TrustflowEscrow.DeadlineNotPassed.selector);
+        vm.prank(CLIENT);
+        escrow.cancelUnfundedEscrow(escrowId);
+    }
+
+    function testCancelUnfundedEscrowIsClientOnly() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        vm.warp(block.timestamp + 2 days);
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(FREELANCER);
+        escrow.cancelUnfundedEscrow(escrowId);
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(OUTSIDER);
+        escrow.cancelUnfundedEscrow(escrowId);
+    }
+
+    function testCancelUnfundedEscrowRejectsFundedEscrow() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        vm.warp(block.timestamp + 2 days);
+
+        vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
+        vm.prank(CLIENT);
+        escrow.cancelUnfundedEscrow(escrowId);
+
+        require(
+            escrow.getEscrow(escrowId).status == TrustflowEscrow.EscrowStatus.Active,
+            "funded escrow was cancelled"
+        );
+    }
+
+    function testCompletedEscrowRejectsEveryTransition() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("first delivery"));
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, 0);
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 1, keccak256("second delivery"));
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, 1);
+
+        TrustflowEscrow.Escrow memory summary = escrow.getEscrow(escrowId);
+        require(
+            summary.status == TrustflowEscrow.EscrowStatus.Completed,
+            "escrow did not complete"
+        );
+        require(summary.unresolvedMilestones == 0, "milestones left unresolved");
+        require(summary.releasedAmount == TOTAL_AMOUNT, "wrong released total");
+        require(token.balanceOf(address(escrow)) == 0, "funds left in escrow");
+
+        vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("replay"));
+
+        vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, 0);
+
+        vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0);
+
+        vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
+        vm.prank(CLIENT);
+        escrow.confirmRefund(escrowId, 0);
+
+        vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
+        vm.prank(CLIENT);
+        escrow.cancelUnfundedEscrow(escrowId);
+    }
+
+    /// @dev Mixed pay/refund paths must never release or refund more than was funded.
+    function testFuzzAccountingNeverExceedsFunding(
+        uint96 firstAmount,
+        uint96 secondAmount,
+        bool refundFirst
+    ) public {
+        uint256 amountA = (uint256(firstAmount) % 1_000_000e6) + 1;
+        uint256 amountB = (uint256(secondAmount) % 1_000_000e6) + 1;
+        token.mint(CLIENT, amountA + amountB);
+
+        TrustflowEscrow.MilestoneInput[] memory milestones = new TrustflowEscrow.MilestoneInput[](2);
+        milestones[0] = TrustflowEscrow.MilestoneInput({
+            amount: amountA, deadline: uint64(block.timestamp + 1 days)
+        });
+        milestones[1] = TrustflowEscrow.MilestoneInput({
+            amount: amountB, deadline: uint64(block.timestamp + 2 days)
+        });
+
+        vm.prank(CLIENT);
+        uint256 escrowId = escrow.createEscrow(FREELANCER, keccak256("fuzz accounting"), milestones);
+        _fund(escrowId);
+
+        uint256 refundId = refundFirst ? 0 : 1;
+        uint256 payId = refundFirst ? 1 : 0;
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, refundId);
+        vm.prank(FREELANCER);
+        escrow.confirmRefund(escrowId, refundId);
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, payId, keccak256("fuzz delivery"));
+        vm.prank(CLIENT);
+        escrow.approveMilestone(escrowId, payId);
+
+        TrustflowEscrow.Escrow memory summary = escrow.getEscrow(escrowId);
+        require(summary.totalAmount == amountA + amountB, "wrong total");
+        require(summary.fundedAmount == summary.totalAmount, "wrong funding");
+        require(
+            summary.releasedAmount + summary.refundedAmount == summary.fundedAmount,
+            "accounting does not reconcile"
+        );
+        require(summary.unresolvedMilestones == 0, "milestones left unresolved");
+        require(
+            summary.status == TrustflowEscrow.EscrowStatus.Completed,
+            "escrow should complete"
+        );
+        require(token.balanceOf(address(escrow)) == 0, "escrow kept funds");
+        require(token.balanceOf(FREELANCER) == amountA + amountB - summary.refundedAmount, "wrong payout");
+    }
+
+    /// @dev A refund proposal must stay open for the full timeout before anyone can clear it.
+    function testFuzzRefundProposalExpiresOnlyAfterTimeout(uint32 wait) public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0);
+
+        uint64 proposedAt = uint64(block.timestamp);
+        uint256 elapsed = uint256(wait) % 14 days;
+        vm.warp(proposedAt + elapsed);
+
+        if (elapsed < 7 days) {
+            vm.expectRevert(TrustflowEscrow.RefundProposalNotExpired.selector);
+            escrow.expireRefundProposal(escrowId, 0);
+            require(
+                escrow.getMilestone(escrowId, 0).status
+                    == TrustflowEscrow.MilestoneStatus.RefundProposed,
+                "proposal cleared early"
+            );
+            return;
+        }
+
+        escrow.expireRefundProposal(escrowId, 0);
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Pending,
+            "proposal did not restore the prior status"
+        );
+    }
+
     function testRejectsUnorderedMilestoneDeadlines() public {
         TrustflowEscrow.MilestoneInput[] memory milestones = new TrustflowEscrow.MilestoneInput[](2);
         milestones[0] = TrustflowEscrow.MilestoneInput({

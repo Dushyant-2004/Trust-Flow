@@ -79,6 +79,7 @@ contract TrustflowEscrow is ReentrancyGuard {
     error InvalidMilestoneAmount();
     error InvalidDeadline();
     error DeadlinePassed();
+    error DeadlineNotPassed();
     error InvalidMilestoneOrder();
     error InvalidDeliverableRef();
     error InvalidEscrowId();
@@ -135,6 +136,8 @@ contract TrustflowEscrow is ReentrancyGuard {
     event EscrowCancelled(uint256 indexed escrowId);
 
     /// @param paymentToken_ Trusted ERC-20 token address for this deployment.
+    /// @dev Reverts on the zero address and on EOAs, so a deployment can never point at a
+    /// non-token or at an address that cannot answer `balanceOf`.
     constructor(IERC20 paymentToken_) {
         address tokenAddress = address(paymentToken_);
         if (tokenAddress == address(0)) revert InvalidAddress();
@@ -230,6 +233,21 @@ contract TrustflowEscrow is ReentrancyGuard {
         }
 
         emit EscrowFunded(escrowId, escrow.client, address(paymentToken), amount);
+    }
+
+    /// @notice Cancels an escrow that was never funded once its first deadline has passed.
+    /// @dev Without this an unfunded escrow would sit in `Created` forever, because every
+    /// other transition requires the `Active` state. No tokens are held at this point.
+    /// @param escrowId Escrow to close.
+    function cancelUnfundedEscrow(uint256 escrowId) external {
+        Escrow storage escrow = _getEscrow(escrowId);
+        if (msg.sender != escrow.client) revert Unauthorized();
+        if (escrow.status != EscrowStatus.Created) revert InvalidEscrowState();
+        if (block.timestamp <= _milestones[escrowId][0].deadline) revert DeadlineNotPassed();
+
+        escrow.status = EscrowStatus.Cancelled;
+
+        emit EscrowCancelled(escrowId);
     }
 
     /// @notice Submits a deliverable reference for a pending milestone by its deadline.
@@ -441,12 +459,8 @@ contract TrustflowEscrow is ReentrancyGuard {
 
     /// @dev Ensures a release or refund cannot exceed the remaining funded balance.
     function _ensureAvailableBalance(Escrow storage escrow, uint256 amount) private view {
-        if (escrow.releasedAmount > escrow.fundedAmount) revert InsufficientEscrowBalance();
-
-        uint256 remaining = escrow.fundedAmount - escrow.releasedAmount;
-        if (escrow.refundedAmount > remaining) revert InsufficientEscrowBalance();
-
-        remaining -= escrow.refundedAmount;
-        if (amount > remaining) revert InsufficientEscrowBalance();
+        if (escrow.releasedAmount + escrow.refundedAmount + amount > escrow.fundedAmount) {
+            revert InsufficientEscrowBalance();
+        }
     }
 }

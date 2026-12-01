@@ -21,6 +21,7 @@ import {
   buildEscrowMetadata,
   getMetadataProjectRef,
   getMetadataSharePath,
+  publishEscrowMetadata,
   saveEscrowMetadata,
   type EscrowMetadata,
 } from "@/lib/escrow-metadata";
@@ -232,7 +233,9 @@ export function CreateEscrowForm() {
   useEffect(() => {
     if (!transaction.isConfirmed || createdEscrowId === undefined) return;
     if (!submittedMetadata) return;
-    saveEscrowMetadata(getMetadataProjectRef(submittedMetadata), submittedMetadata);
+    const projectRef = getMetadataProjectRef(submittedMetadata);
+    saveEscrowMetadata(projectRef, submittedMetadata);
+    void publishEscrowMetadata(projectRef, submittedMetadata);
   }, [transaction.isConfirmed, createdEscrowId, submittedMetadata]);
 
   const sharePath =

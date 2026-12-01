@@ -19,6 +19,9 @@ general-purpose withdrawal function.
   refunds.
 - If a refund proposal remains unresolved for seven days, anyone may clear it.
   The milestone returns to its prior status and no funds move.
+- An escrow that is never funded can be cancelled by its client once the first
+  deadline has passed. Nothing is held at that point, so the call only clears
+  the dead escrow; a funded escrow cannot be cancelled this way.
 - Paid milestones cannot be refunded.
 - All-refunded escrows become cancelled. Otherwise, an escrow becomes complete
   when every milestone has been paid or refunded.

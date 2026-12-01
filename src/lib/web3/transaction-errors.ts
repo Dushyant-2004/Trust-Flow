@@ -1,10 +1,12 @@
 const contractErrors: Record<string, string> = {
+  DeadlineNotPassed: "The funding deadline has not passed yet.",
   DeadlinePassed: "The milestone deadline has passed.",
   IncorrectFundingAmount:
     "The token transfer amount did not match the escrow amount. This payment token may be unsupported.",
   InsufficientEscrowBalance: "The escrow does not have enough funded tokens for this action.",
   InvalidAddress: "The supplied wallet address is invalid.",
   InvalidDeadline: "Milestone deadlines must be in the future.",
+  InvalidDeliverableRef: "A deliverable reference is required before a milestone can be submitted.",
   InvalidEscrowId: "This escrow ID does not exist on the configured contract.",
   InvalidEscrowState: "This escrow is not in a state that allows this action.",
   InvalidFreelancer: "The freelancer must be a different address from the client.",
@@ -13,6 +15,7 @@ const contractErrors: Record<string, string> = {
   InvalidMilestoneCount: "Escrows must contain between 1 and 20 milestones.",
   InvalidMilestoneOrder: "Milestone deadlines must be in chronological order.",
   InvalidMilestoneState: "This milestone is not in a state that allows this action.",
+  InvalidToken: "The configured payment token address is not a contract.",
   RefundProposerCannotConfirm: "The participant who proposed the refund cannot confirm it.",
   RefundProposalNotExpired: "This refund proposal has not been open for seven days.",
   Unauthorized: "The connected wallet is not authorized to perform this action.",

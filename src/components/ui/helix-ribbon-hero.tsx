@@ -182,6 +182,15 @@ const CSS = [
   ".hrh-drop a:hover{background:rgba(94,234,212,.09);opacity:1}",
   ".hrh-drop-title{display:block;font-size:15px;font-weight:700;color:#f4f1e8}",
   ".hrh-drop-desc{display:block;margin-top:3px;font-size:13px;line-height:1.45;color:#a9c3b9;white-space:normal}",
+  ".hrh-mobile{display:none;position:relative}",
+  ".hrh-mobile summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:1px solid rgba(244,241,232,.22);cursor:pointer}",
+  ".hrh-mobile summary::-webkit-details-marker{display:none}",
+  ".hrh-mobile summary:hover{border-color:rgba(94,234,212,.6)}",
+  ".hrh-mobile[open] summary{border-color:rgba(94,234,212,.6);color:#5eead4}",
+  ".hrh-mobile-panel{position:absolute;right:0;top:calc(100% + 10px);z-index:2;display:flex;flex-direction:column;gap:2px;width:min(276px,78vw);padding:10px;border-radius:14px;border:1px solid rgba(94,234,212,.2);background:#0c211c;box-shadow:0 28px 60px rgba(0,0,0,.55)}",
+  ".hrh-mobile-panel a{padding:12px 14px;border-radius:10px;font-size:16px;font-weight:600;white-space:normal}",
+  ".hrh-mobile-panel a:hover{background:rgba(94,234,212,.1);opacity:1}",
+  ".hrh-mobile-group{padding:12px 14px 4px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#7f9c92}",
   ".hrh-foot{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:var(--hrh-g)}",
   ".hrh-foot-main{display:flex;flex-direction:column;gap:clamp(18px,2.2vw,32px)}",
   ".hrh-facts{display:flex;flex-wrap:wrap;gap:clamp(20px,3vw,54px);margin:0;padding-top:clamp(14px,1.6vw,22px);border-top:1px solid rgba(244,241,232,.16)}",
@@ -210,7 +219,7 @@ const CSS = [
   "@keyframes hrh-port{from{clip-path:inset(0 0 100% 0);filter:blur(8px)}to{clip-path:inset(0 0 0 0);filter:blur(0)}}",
   "@keyframes hrh-fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}",
   "@media (max-width:1180px){.hrh-nav{font-size:16px}.hrh-brand{font-size:16px}.hrh-links{gap:18px}.hrh-nav .hrh-cta{font-size:16px}}",
-  "@media (max-width:719px){.hrh-links{display:none}.hrh-signin{display:none}}",
+  "@media (max-width:719px){.hrh-links{display:none}.hrh-signin{display:none}.hrh-mobile{display:block}}",
   "@media (prefers-reduced-motion:reduce){.hrh-root[data-ready=true] .hrh-ch,.hrh-root[data-ready=true] .hrh-port,.hrh-root[data-ready=true] .hrh-fade{animation:none}}",
 ].join("\n")
 
@@ -748,6 +757,28 @@ export default function HelixRibbonHero({
           </div>
           <div className="hrh-actions">
             {signIn ? <a className="hrh-signin" href={signIn.href}>{signIn.label}</a> : null}
+            <details className="hrh-mobile">
+              <summary aria-label="Open navigation menu">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+              </summary>
+              <div className="hrh-mobile-panel">
+                {links.map((l) =>
+                  l.items && l.items.length ? (
+                    <div key={l.label}>
+                      <span className="hrh-mobile-group">{l.label}</span>
+                      {l.items.map((item) => (
+                        <a key={item.label} href={item.href}>{item.label}</a>
+                      ))}
+                    </div>
+                  ) : (
+                    <a key={l.label} href={l.href}>{l.label}</a>
+                  ),
+                )}
+                {signIn ? <a href={signIn.href}>{signIn.label}</a> : null}
+              </div>
+            </details>
             <a className="hrh-cta" href={cta.href}>{cta.label}</a>
           </div>
         </nav>

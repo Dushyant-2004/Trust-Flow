@@ -28,6 +28,13 @@ export const trustflowEscrowAbi = [
   },
   {
     type: "function",
+    name: "cancelUnfundedEscrow",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "escrowId", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    type: "function",
     name: "submitMilestone",
     stateMutability: "nonpayable",
     inputs: [

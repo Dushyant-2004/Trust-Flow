@@ -73,13 +73,54 @@ export function loadEscrowMetadata(
   try {
     const raw = window.localStorage.getItem(storageKey(projectRef));
     if (!raw) return undefined;
-    const metadata = parseMetadata(JSON.parse(raw));
+    const metadata = parseEscrowMetadata(JSON.parse(raw));
     if (
       !metadata ||
       getMetadataProjectRef(metadata) !== projectRef.toLowerCase()
     ) {
       return undefined;
     }
+    return metadata;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Stores the brief server-side so anyone holding the escrow link can read it.
+ * The projectRef is the hash of the brief, so the server can verify it without
+ * an account. Fire-and-forget: localStorage already holds the copy.
+ */
+export async function publishEscrowMetadata(
+  projectRef: string,
+  metadata: EscrowMetadata,
+) {
+  try {
+    await fetch(`/api/briefs/${projectRef.toLowerCase()}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ metadata }),
+    });
+  } catch {
+    // Offline or the API is down. The local copy and the share link still work.
+  }
+}
+
+/** Reads a brief published by someone else, then caches it locally. */
+export async function fetchEscrowMetadata(
+  projectRef: string,
+): Promise<EscrowMetadata | undefined> {
+  try {
+    const response = await fetch(`/api/briefs/${projectRef.toLowerCase()}`);
+    if (!response.ok) return undefined;
+    const body: unknown = await response.json();
+    const metadata = parseEscrowMetadata(
+      isRecord(body) ? body.metadata : undefined,
+    );
+    if (!metadata || getMetadataProjectRef(metadata) !== projectRef.toLowerCase()) {
+      return undefined;
+    }
+    saveEscrowMetadata(projectRef, metadata);
     return metadata;
   } catch {
     return undefined;
@@ -95,7 +136,7 @@ export function decodeMetadataFragment(
 ): EscrowMetadata | undefined {
   if (!fragment || fragment.length > MAX_FRAGMENT_LENGTH) return undefined;
   try {
-    return parseMetadata(JSON.parse(fromBase64Url(fragment)));
+    return parseEscrowMetadata(JSON.parse(fromBase64Url(fragment)));
   } catch {
     return undefined;
   }
@@ -109,7 +150,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function parseMetadata(value: unknown): EscrowMetadata | undefined {
+export function parseEscrowMetadata(value: unknown): EscrowMetadata | undefined {
   if (!isRecord(value)) return undefined;
   if (value.version !== ESCROW_METADATA_VERSION) return undefined;
   if (typeof value.title !== "string" || !value.title.trim()) return undefined;

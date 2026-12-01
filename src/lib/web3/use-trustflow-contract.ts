@@ -112,6 +112,17 @@ export function useTrustflowTransactions() {
       }),
     );
 
+  const cancelUnfundedEscrow = (escrowId: bigint) =>
+    execute(() =>
+      writeContractAsync({
+        address: getEscrowAddress(),
+        abi: trustflowEscrowAbi,
+        functionName: "cancelUnfundedEscrow",
+        args: [escrowId],
+        chainId: trustflowChain.id,
+      }),
+    );
+
   const submitMilestone = (
     escrowId: bigint,
     milestoneId: bigint,
@@ -214,6 +225,7 @@ export function useTrustflowTransactions() {
         : undefined,
     createEscrow,
     fundEscrow,
+    cancelUnfundedEscrow,
     submitMilestone,
     approveMilestone,
     proposeRefund,

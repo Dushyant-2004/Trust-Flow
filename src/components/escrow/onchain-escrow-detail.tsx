@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useAccount } from "wagmi";
+import { useAccount, useBlock } from "wagmi";
 import { keccak256, toBytes, zeroHash } from "viem";
 import { TransactionFeedback } from "@/components/web3/transaction-feedback";
 import {
   decodeMetadataFragment,
+  fetchEscrowMetadata,
   getMetadataProjectRef,
   getMetadataSharePath,
   loadEscrowMetadata,
+  publishEscrowMetadata,
   saveEscrowMetadata,
   type EscrowMetadata,
 } from "@/lib/escrow-metadata";
@@ -45,11 +47,15 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
   const details = useEscrowDetails(escrowId);
   const paymentToken = usePaymentToken();
   const transaction = useTrustflowTransactions();
+  // Chain time, not device time: a wrong local clock must not unlock the funding UI.
+  const latestBlock = useBlock({
+    query: { enabled: details.escrow?.status === 0 },
+  });
   const [deliverableRefs, setDeliverableRefs] = useState<Record<number, string>>({});
   const [localError, setLocalError] = useState("");
   const [brief, setBrief] = useState<{
     metadata: EscrowMetadata;
-    source: "shared" | "local";
+    source: "shared" | "local" | "remote";
   }>();
   const [briefError, setBriefError] = useState("");
   const [briefCopied, setBriefCopied] = useState(false);
@@ -62,7 +68,7 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
     if (!projectRef) return;
     let cancelled = false;
 
-    const resolveBrief = () => {
+    const resolveBrief = async () => {
       const hash = window.location.hash;
       const fragment = hash.startsWith("#brief=")
         ? hash.slice("#brief=".length)
@@ -93,6 +99,9 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
           setBrief({ metadata, source: "shared" });
           setBriefError("");
           saveEscrowMetadata(projectRef, metadata);
+          // The link carried the brief, so this also seeds the shared store for
+          // everyone who opens the escrow later.
+          void publishEscrowMetadata(projectRef, metadata);
         }
         return;
       }
@@ -106,13 +115,20 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
         );
         setBriefError("");
       }
+      if (localMetadata) return;
+
+      const remoteMetadata = await fetchEscrowMetadata(projectRef);
+      if (!cancelled && remoteMetadata) {
+        setBrief({ metadata: remoteMetadata, source: "remote" });
+      }
     };
 
-    resolveBrief();
-    window.addEventListener("hashchange", resolveBrief);
+    void resolveBrief();
+    const onHashChange = () => void resolveBrief();
+    window.addEventListener("hashchange", onHashChange);
     return () => {
       cancelled = true;
-      window.removeEventListener("hashchange", resolveBrief);
+      window.removeEventListener("hashchange", onHashChange);
     };
   }, [projectRef]);
 
@@ -168,6 +184,17 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
     account.isConnected && account.chainId !== trustflowChain.id;
   const isCreated = escrow.status === 0;
   const isActive = escrow.status === 1;
+  const firstMilestone = details.milestones?.[0];
+  const firstDeadline =
+    firstMilestone?.status === "success"
+      ? Number(firstMilestone.result.deadline)
+      : undefined;
+  const chainNow = latestBlock.data ? Number(latestBlock.data.timestamp) : undefined;
+  const fundingWindowClosed =
+    isCreated &&
+    firstDeadline !== undefined &&
+    chainNow !== undefined &&
+    chainNow >= firstDeadline;
   const needsApproval =
     paymentToken.allowance === undefined ||
     paymentToken.allowance < escrow.totalAmount;
@@ -308,9 +335,9 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full border border-emerald-300/20 bg-emerald-300/[0.08] px-2.5 py-1 text-[10px] font-medium text-emerald-200">
-                {brief.source === "shared"
-                  ? "Verified against on-chain hash"
-                  : "Saved in this browser"}
+                {brief.source === "local"
+                  ? "Saved in this browser"
+                  : "Verified against on-chain hash"}
               </span>
               <button
                 className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-white/[0.05]"
@@ -361,7 +388,7 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
         </p>
       )}
 
-      {isClient && isCreated && (
+      {isClient && isCreated && !fundingWindowClosed && (
         <section className="surface-card space-y-4 rounded-2xl p-5">
           <h3 className="text-lg font-semibold text-white">Fund this escrow</h3>
           <p className="text-sm leading-6 text-slate-400">
@@ -397,6 +424,31 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                 : needsApproval
                   ? `Approve ${paymentToken.symbol}`
                   : `Fund ${formatTokenAmount(escrow.totalAmount, tokenDecimals)} ${paymentToken.symbol}`}
+          </button>
+        </section>
+      )}
+
+      {isClient && fundingWindowClosed && (
+        <section className="surface-card space-y-4 rounded-2xl p-5">
+          <h3 className="text-lg font-semibold text-white">Funding window closed</h3>
+          <p className="text-sm leading-6 text-slate-400">
+            Nobody funded this escrow before its first deadline, so it can no longer be
+            funded. Cancelling closes it on-chain; the contract holds no tokens for it.
+          </p>
+          <button
+            className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-100 transition hover:border-rose-300/50 hover:text-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isActionDisabled}
+            onClick={() => {
+              setLocalError("");
+              void transaction.cancelUnfundedEscrow(escrowId);
+            }}
+            type="button"
+          >
+            {transaction.isWalletPending
+              ? "Confirm in wallet…"
+              : transaction.isConfirming
+                ? "Waiting for confirmation…"
+                : "Cancel unfunded escrow"}
           </button>
         </section>
       )}
