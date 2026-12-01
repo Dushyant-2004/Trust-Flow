@@ -1,29 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" width="720" height="480" role="img" aria-label="Submit a deliverable for each milestone">
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" width="720" height="480" role="img" aria-label="Submit a deliverable for each milestone">
   <defs>
-    <linearGradient id="a" x1="0" y1="0" x2="720" y2="480" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#6366f1"/><stop offset="1" stop-color="#a78bfa"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.55" cy="0.4" r="0.7">
-      <stop stop-color="#6366f1" stop-opacity="0.28"/><stop offset="1" stop-color="#0b1020" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="720" y2="480" gradientUnits="userSpaceOnUse"><stop stop-color="#0b201a"/><stop offset="1" stop-color="#08130f"/></linearGradient>
+    <radialGradient id="ga" cx="0.2" cy="0.1" r="0.62"><stop stop-color="#2dd4bf" stop-opacity="0.22"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gb" cx="0.9" cy="0.96" r="0.55"><stop stop-color="#fbbf24" stop-opacity="0.14"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="720" y2="480" gradientUnits="userSpaceOnUse"><stop stop-color="#2dd4bf"/><stop offset="1" stop-color="#fbbf24"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#fbbf24"/><stop offset="1" stop-color="#fde68a"/></linearGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#5eead4" opacity="0.1"/></pattern>
   </defs>
-  <rect width="720" height="480" fill="#0b1020"/>
-  <g stroke="#ffffff" stroke-opacity="0.05">
-    <path d="M0 120H720M0 240H720M0 360H720M180 0V480M360 0V480M540 0V480"/>
+  <rect width="720" height="480" fill="url(#bg)"/>
+  <rect width="720" height="480" fill="url(#dots)"/>
+  <rect width="720" height="480" fill="url(#ga)"/>
+  <rect width="720" height="480" fill="url(#gb)"/>
+  <g font-family="'Inter Tight',system-ui,sans-serif">
+    <text x="48" y="54" font-size="13" font-weight="700" letter-spacing="3" fill="#5eead4">TRUSTFLOW</text>
+    <text x="672" y="54" text-anchor="end" font-size="13" font-weight="700" letter-spacing="2" fill="#5b7a70">STEP 03 / 06</text>
   </g>
-  <rect width="720" height="480" fill="url(#glow)"/>
-  <g font-family="'Inter Tight',system-ui,sans-serif" fill="#f7f3ee">
-    <text x="48" y="64" font-size="15" font-weight="700" letter-spacing="2.5" fill="#a5b4fc">TRUSTFLOW</text>
-    <text x="672" y="64" font-size="15" font-weight="700" fill="#64748b" text-anchor="end">03 / 06</text>
-    <text x="48" y="416" font-size="42" font-weight="700" letter-spacing="2">SUBMIT</text>
-    <text x="48" y="448" font-size="17" font-weight="500" fill="#94a3b8">One deliverable per milestone</text>
+  <rect x="48" y="84" width="624" height="250" rx="26" fill="#ffffff" fill-opacity="0.025" stroke="#5eead4" stroke-opacity="0.14"/>
+  <path d="M74 84h572" stroke="#ffffff" stroke-opacity="0.06"/>
+  <text x="672" y="310" text-anchor="end" font-family="'Inter Tight',system-ui,sans-serif" font-size="150" font-weight="800" fill="#2dd4bf" fill-opacity="0.05">03</text>
+  <g>
+    <circle cx="360" cy="210" r="98" fill="none" stroke="#2dd4bf" stroke-opacity="0.07" stroke-width="2"/>
+    <path d="M168 300C240 300 280 282 330 260" fill="none" stroke="#5eead4" stroke-width="3" stroke-dasharray="2 12" stroke-linecap="round"/>
+    <path d="M296 296L596 150L492 330L452 274Z" fill="url(#acc)"/>
+    <path d="M452 274L596 150" stroke="#06120f" stroke-width="3" stroke-opacity="0.4"/>
+    <path d="M452 274L492 330L474 296Z" fill="#06120f" fill-opacity="0.3"/>
+    <circle cx="572" cy="300" r="32" fill="#0c211c" stroke="url(#gold)" stroke-width="3"/>
+    <path d="M557 300l10 11 20-22" fill="none" stroke="#fbbf24" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="200" cy="160" r="4" fill="#5eead4" opacity="0.6"/>
+    <circle cx="242" cy="138" r="2.5" fill="#fbbf24" opacity="0.7"/>
+  </g>
+  <g font-family="'Inter Tight',system-ui,sans-serif">
+    <text x="48" y="400" font-size="42" font-weight="800" letter-spacing="1.5" fill="#f4f1e8">SUBMIT</text>
+    <text x="48" y="432" font-size="16" font-weight="500" fill="#9fb8ae">One deliverable per milestone</text>
   </g>
   <g>
-    <path d="M250 350C330 340 372 320 430 300" fill="none" stroke="#818cf8" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 14"/>
-    <path d="M292 300L572 180L474 336L444 286Z" fill="url(#a)"/>
-    <path d="M444 286L572 180" stroke="#0b1020" stroke-width="4" stroke-opacity="0.45"/>
-    <path d="M444 286L474 336L462 300Z" fill="#0b1020" fill-opacity="0.35"/>
-    <circle cx="580" cy="330" r="42" fill="#0b1020" stroke="#a78bfa" stroke-width="3"/>
-    <path d="M562 330l12 13 25-27" fill="none" stroke="#a78bfa" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="500" y="394" width="22" height="8" rx="4" fill="#1f4038"/>
+    <rect x="530" y="394" width="22" height="8" rx="4" fill="#1f4038"/>
+    <rect x="560" y="394" width="22" height="8" rx="4" fill="#fbbf24"/>
+    <rect x="590" y="394" width="22" height="8" rx="4" fill="#1f4038"/>
+    <rect x="620" y="394" width="22" height="8" rx="4" fill="#1f4038"/>
+    <rect x="650" y="394" width="22" height="8" rx="4" fill="#1f4038"/>
   </g>
 </svg>

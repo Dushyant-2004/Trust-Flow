@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 
 /**
  * HelixRibbonHero — a portfolio hero on a flat colour field. The name lands
@@ -24,6 +25,13 @@ export type HelixProject = {
   detail?: string
 }
 
+export type HelixLink = {
+  label: string
+  href?: string
+  /** When present, the link opens a dropdown of items. */
+  items?: { label: string; description: string; href: string }[]
+}
+
 export interface HelixRibbonHeroProps {
   /** Stage height. Must be a definite length. */
   height?: string
@@ -38,7 +46,8 @@ export interface HelixRibbonHeroProps {
   /** Up to twelve ride the ribbon; the first six fill the closing grid. */
   projects?: HelixProject[]
   brand?: string
-  links?: { label: string; href: string }[]
+  links?: HelixLink[]
+  signIn?: { label: string; href: string }
   cta?: { label: string; href: string }
   /** Small label beside the headline. */
   count?: string
@@ -141,46 +150,62 @@ const CSS = [
   ".hrh-root{position:relative;width:100%;isolation:isolate}",
   ".hrh-root img{max-width:none;display:block}",
   ".hrh-stage{position:sticky;top:0;overflow:hidden;color:var(--hrh-fg);background:var(--hrh-bg);--hrh-g:clamp(16px,2.2vw,32px);font-family:'Inter Tight',ui-sans-serif,system-ui,sans-serif}",
+  ".hrh-stage::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(62% 52% at 14% 6%,rgba(45,212,191,.20),transparent 62%),radial-gradient(56% 50% at 88% 94%,rgba(251,191,36,.13),transparent 66%),radial-gradient(44% 40% at 84% 12%,rgba(167,243,208,.09),transparent 60%)}",
   ".hrh-view{position:absolute;inset:0;perspective-origin:50% 50%}",
   ".hrh-scene{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}",
   ".hrh-screw,.hrh-group{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}",
   ".hrh-slice{position:absolute;left:0;top:0;transform-origin:0 0;background-repeat:no-repeat;backface-visibility:hidden}",
   ".hrh-line{position:absolute;left:0;top:0;white-space:nowrap;font-family:Anton,Impact,'Arial Narrow',sans-serif;font-weight:400;line-height:1;letter-spacing:-0.005em;text-transform:uppercase}",
   ".hrh-ch{display:inline-block}",
-  ".hrh-port{position:absolute;left:0;top:0;overflow:hidden;background:#1c1c1c}",
+  ".hrh-port{position:absolute;left:0;top:0;overflow:hidden;background:#0b2b25}",
   ".hrh-root:not([data-ready=true]) .hrh-view,.hrh-root:not([data-ready=true]) .hrh-count,.hrh-root:not([data-ready=true]) .hrh-fade{visibility:hidden}",
   ".hrh-root[data-ready=true] .hrh-ch{animation:hrh-rise .7s cubic-bezier(.2,.75,.2,1) both}",
   ".hrh-root[data-ready=true] .hrh-port{animation:hrh-port .8s cubic-bezier(.2,.75,.2,1) .32s both}",
   ".hrh-port img{width:100%;height:100%;object-fit:cover}",
   ".hrh-root[data-ready=true] .hrh-fade{animation:hrh-fade .7s ease-out .55s both}",
-  ".hrh-nav{position:absolute;left:0;right:0;top:0;z-index:6;display:flex;align-items:center;justify-content:space-between;padding:var(--hrh-g);padding-top:calc(var(--hrh-g) * .7);padding-bottom:calc(var(--hrh-g) * .7);background:var(--hrh-bg);font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1}",
+  ".hrh-nav{position:absolute;left:0;right:0;top:0;z-index:6;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:clamp(16px,2.4vw,36px);min-height:76px;padding:0 var(--hrh-g);background:var(--hrh-bg);font-size:20px;font-weight:700;letter-spacing:.01em;line-height:1}",
+  ".hrh-brand{justify-self:start;font-size:20px;font-weight:700;letter-spacing:.01em;text-decoration:none;color:inherit;white-space:nowrap}",
   ".hrh-nav a{color:inherit;text-decoration:none}",
-  ".hrh-nav a:hover{opacity:.7}",
-  ".hrh-links{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:.7em;white-space:nowrap}",
-  ".hrh-links span{opacity:.75}",
+  ".hrh-nav a:hover{opacity:.78}",
+  ".hrh-links{justify-self:center;display:flex;align-items:center;gap:clamp(22px,2.8vw,48px);white-space:nowrap}",
+  ".hrh-actions{justify-self:end;display:flex;align-items:center;gap:clamp(16px,2vw,28px);white-space:nowrap}",
+  ".hrh-signin{font-weight:700}",
+  ".hrh-nav .hrh-cta{display:inline-flex;align-items:center;height:46px;padding:0 24px;border-radius:10px;background:#f4f1e8;color:#06120f;font-size:18px;font-weight:700;transition:transform .2s ease,background .2s ease}",
+  ".hrh-nav .hrh-cta:hover{opacity:1;background:#ffffff;transform:translateY(-1px)}",
+  ".hrh-menu{position:relative;display:flex;align-items:center}",
+  ".hrh-menu-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 0;border:0;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}",
+  ".hrh-menu-btn svg{transition:transform .2s ease}",
+  ".hrh-menu:hover .hrh-menu-btn svg,.hrh-menu:focus-within .hrh-menu-btn svg{transform:rotate(180deg)}",
+  ".hrh-drop{position:absolute;top:calc(100% + 12px);left:0;width:min(400px,72vw);padding:10px;border-radius:14px;border:1px solid rgba(94,234,212,.18);background:#0c211c;box-shadow:0 28px 60px rgba(0,0,0,.55);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-6px);transition:opacity .18s ease,transform .18s ease,visibility 0s .18s}",
+  ".hrh-menu:hover .hrh-drop,.hrh-menu:focus-within .hrh-drop{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0);transition:opacity .18s ease,transform .18s ease}",
+  ".hrh-drop a{display:block;padding:12px 14px;border-radius:10px}",
+  ".hrh-drop a:hover{background:rgba(94,234,212,.09);opacity:1}",
+  ".hrh-drop-title{display:block;font-size:15px;font-weight:700;color:#f4f1e8}",
+  ".hrh-drop-desc{display:block;margin-top:3px;font-size:13px;line-height:1.45;color:#a9c3b9;white-space:normal}",
   ".hrh-foot{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding:var(--hrh-g)}",
   ".hrh-bio{margin:0;max-width:24em;font-size:clamp(14px,1.3vw,19px);font-weight:600;line-height:1.22;letter-spacing:-0.01em}",
   ".hrh-hint{font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1;white-space:nowrap}",
   ".hrh-count{position:absolute;left:0;top:0;z-index:3;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1;white-space:nowrap}",
   ".hrh-grid{position:absolute;inset:0;z-index:5;pointer-events:none}",
   ".hrh-card{position:absolute;left:0;top:0;opacity:0;pointer-events:none;cursor:pointer;-webkit-tap-highlight-color:transparent}",
-  ".hrh-card-img{position:relative;overflow:hidden;background:#eee;outline:2px solid transparent;transition:transform .28s cubic-bezier(.2,.75,.2,1),box-shadow .28s,outline-color .2s}",
-  ".hrh-card:hover .hrh-card-img,.hrh-card:focus-visible .hrh-card-img{transform:scale(1.04);box-shadow:0 0 0 2px #a78bfa,0 20px 44px rgba(0,0,0,.45)}",
+  ".hrh-card-img{position:relative;overflow:hidden;box-sizing:border-box;background:#0c211c;border:1px solid rgba(94,234,212,.16);border-radius:16px;outline:2px solid transparent;transition:transform .28s cubic-bezier(.2,.75,.2,1),box-shadow .28s,outline-color .2s}",
+  ".hrh-card:hover .hrh-card-img,.hrh-card:focus-visible .hrh-card-img{transform:scale(1.04);box-shadow:0 0 0 2px #2dd4bf,0 20px 44px rgba(0,0,0,.5)}",
   ".hrh-card:focus-visible{outline:none}",
   ".hrh-card-img img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}",
   ".hrh-cap{display:flex;justify-content:space-between;padding-top:10px;font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;line-height:1}",
-  ".hrh-detail{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:clamp(16px,4vw,48px);background:rgba(4,7,16,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:hrh-fade .25s ease both}",
-  ".hrh-detail-panel{position:relative;width:min(560px,100%);max-height:100%;overflow:auto;padding:clamp(20px,3vw,32px);border-radius:20px;border:1px solid rgba(167,139,250,.35);background:#0f1530;box-shadow:0 30px 80px rgba(0,0,0,.55);color:#f7f3ee}",
+  ".hrh-detail{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:clamp(16px,4vw,48px);background:rgba(3,10,8,.76);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:hrh-fade .25s ease both}",
+  ".hrh-detail-panel{position:relative;width:min(560px,100%);max-height:100%;overflow:auto;padding:clamp(20px,3vw,32px);border-radius:20px;border:1px solid rgba(94,234,212,.32);background:#0c211c;box-shadow:0 30px 80px rgba(0,0,0,.55);color:#f4f1e8}",
   ".hrh-detail-panel img{width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,255,255,.08);margin-bottom:18px}",
-  ".hrh-detail-index{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.18em;color:#a5b4fc}",
+  ".hrh-detail-index{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.18em;color:#5eead4}",
   ".hrh-detail-panel h2{margin:0;font-family:Anton,Impact,'Arial Narrow',sans-serif;font-size:34px;font-weight:400;line-height:1;letter-spacing:.02em;text-transform:uppercase}",
-  ".hrh-detail-panel p{margin:12px 0 0;font-size:15px;line-height:1.6;color:#c7cede}",
+  ".hrh-detail-panel p{margin:12px 0 0;font-size:15px;line-height:1.6;color:#a9c3b9}",
   ".hrh-detail-close{position:absolute;top:14px;right:14px;width:36px;height:36px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:inherit;font-size:20px;line-height:1;cursor:pointer}",
   ".hrh-detail-close:hover{background:rgba(255,255,255,.16)}",
   "@keyframes hrh-rise{from{transform:translateY(60%);filter:blur(12px);opacity:0}60%{opacity:1}to{transform:none;filter:blur(0);opacity:1}}",
   "@keyframes hrh-port{from{clip-path:inset(0 0 100% 0);filter:blur(8px)}to{clip-path:inset(0 0 0 0);filter:blur(0)}}",
   "@keyframes hrh-fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}",
-  "@media (max-width:719px){.hrh-links{display:none}}",
+  "@media (max-width:1180px){.hrh-nav{font-size:16px}.hrh-brand{font-size:16px}.hrh-links{gap:18px}.hrh-nav .hrh-cta{font-size:16px}}",
+  "@media (max-width:719px){.hrh-links{display:none}.hrh-signin{display:none}}",
   "@media (prefers-reduced-motion:reduce){.hrh-root[data-ready=true] .hrh-ch,.hrh-root[data-ready=true] .hrh-port,.hrh-root[data-ready=true] .hrh-fade{animation:none}}",
 ].join("\n")
 
@@ -200,6 +225,7 @@ export default function HelixRibbonHero({
   projects = DEFAULT_PROJECTS,
   brand = "Kedhareswer",
   links = DEFAULT_LINKS,
+  signIn,
   cta = { label: "Book a call", href: "mailto:kedhareswer.12110626@gmail.com" },
   count = "( 12 projects )",
   bio = "Kedhareswer is a designer and front-end developer making interfaces, identities and motion for Client 1, Client 2 and Client 3.",
@@ -466,7 +492,6 @@ export default function HelixRibbonHero({
           continue
         }
         const img = el.firstElementChild as HTMLElement
-        const cap = el.lastElementChild as HTMLElement
         if (calm) {
           el.style.opacity = String(t)
           el.style.transform = "translate(" + px(slot.x) + "," + px(baseY + slot.y) + ")"
@@ -475,7 +500,6 @@ export default function HelixRibbonHero({
           img.style.height = px(L.th)
           el.style.width = px(L.tw)
           el.style.pointerEvents = "auto"
-          cap.style.opacity = "1"
           continue
         }
         // Pendulum wipe: the card hangs from a point above its slot and swings
@@ -493,7 +517,6 @@ export default function HelixRibbonHero({
         el.style.opacity = String(Math.min(1, t * 4))
         img.style.filter = ""
         el.style.pointerEvents = t > 0.85 ? "auto" : "none"
-        cap.style.opacity = String(seg(t, 0.72, 1))
       }
     }
 
@@ -639,12 +662,6 @@ export default function HelixRibbonHero({
               <div className="hrh-card-img">
                 <img src={pr.src} alt={pr.title} width={720} height={480} style={{ maxWidth: "none" }} loading="lazy" draggable={false} />
               </div>
-              <div className="hrh-cap" style={{ opacity: 0 }}>
-                <span>{pr.title}</span>
-                <span>
-                  {i + 1}/{tiles.length}
-                </span>
-              </div>
             </div>
           ))}
         </div>
@@ -683,16 +700,35 @@ export default function HelixRibbonHero({
         </div>
 
         <nav className="hrh-nav hrh-fade" aria-label="Main">
-          <a href="#">{brand}</a>
+          <Link className="hrh-brand" href="/">{brand}</Link>
           <div className="hrh-links">
-            {links.map((l, i) => (
-              <React.Fragment key={l.label}>
-                {i > 0 && <span aria-hidden="true">/</span>}
-                <a href={l.href}>{l.label}</a>
-              </React.Fragment>
-            ))}
+            {links.map((l) =>
+              l.items && l.items.length ? (
+                <div className="hrh-menu" key={l.label}>
+                  <button type="button" className="hrh-menu-btn" aria-haspopup="true">
+                    {l.label}
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
+                  <div className="hrh-drop">
+                    {l.items.map((item) => (
+                      <a key={item.label} href={item.href}>
+                        <span className="hrh-drop-title">{item.label}</span>
+                        <span className="hrh-drop-desc">{item.description}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <a key={l.label} href={l.href}>{l.label}</a>
+              ),
+            )}
           </div>
-          <a href={cta.href}>{cta.label}</a>
+          <div className="hrh-actions">
+            {signIn ? <a className="hrh-signin" href={signIn.href}>{signIn.label}</a> : null}
+            <a className="hrh-cta" href={cta.href}>{cta.label}</a>
+          </div>
         </nav>
       </div>
     </section>

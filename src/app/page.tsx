@@ -55,15 +55,37 @@ export default function Home() {
         portraitAlt="TRUSTFLOW shield emblem"
         projects={projects}
         links={[
+          { label: "Home", href: "/" },
+          {
+            label: "Features",
+            items: [
+              {
+                label: "Milestone escrow",
+                description: "Agree the scope, fund milestones and release payment stage by stage.",
+                href: "/create-escrow",
+              },
+              {
+                label: "Live dashboard",
+                description: "Track every escrow and its status for your connected wallet.",
+                href: "/dashboard",
+              },
+              {
+                label: "Wallet",
+                description: "Connect MetaMask and switch to Arbitrum Sepolia.",
+                href: "/dashboard",
+              },
+            ],
+          },
           { label: "Dashboard", href: "/dashboard" },
           { label: "Create escrow", href: "/create-escrow" },
         ]}
-        cta={{ label: "Open app", href: "/dashboard" }}
+        signIn={{ label: "Sign In", href: "/dashboard" }}
+        cta={{ label: "Get Started", href: "/create-escrow" }}
         count="( 06 stages )"
         bio="TRUSTFLOW is milestone-based escrow for independent work — agree the scope, fund the milestones, and release payment stage by stage."
         scrollHint="Scroll to see the flow"
-        background="#0b1020"
-        foreground="#f7f3ee"
+        background="#06120f"
+        foreground="#f4f1e8"
       />
     </main>
   );
