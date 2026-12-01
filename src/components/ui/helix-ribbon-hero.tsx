@@ -20,6 +20,8 @@ export type HelixProject = {
   src: string
   /** Caption under the card in the closing grid. */
   title: string
+  /** Concept shown when the card is opened. */
+  detail?: string
 }
 
 export interface HelixRibbonHeroProps {
@@ -161,10 +163,20 @@ const CSS = [
   ".hrh-hint{font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1;white-space:nowrap}",
   ".hrh-count{position:absolute;left:0;top:0;z-index:3;font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;line-height:1;white-space:nowrap}",
   ".hrh-grid{position:absolute;inset:0;z-index:5;pointer-events:none}",
-  ".hrh-card{position:absolute;left:0;top:0;opacity:0}",
-  ".hrh-card-img{position:relative;overflow:hidden;background:#eee}",
+  ".hrh-card{position:absolute;left:0;top:0;opacity:0;pointer-events:none;cursor:pointer;-webkit-tap-highlight-color:transparent}",
+  ".hrh-card-img{position:relative;overflow:hidden;background:#eee;outline:2px solid transparent;transition:transform .28s cubic-bezier(.2,.75,.2,1),box-shadow .28s,outline-color .2s}",
+  ".hrh-card:hover .hrh-card-img,.hrh-card:focus-visible .hrh-card-img{transform:scale(1.04);box-shadow:0 0 0 2px #a78bfa,0 20px 44px rgba(0,0,0,.45)}",
+  ".hrh-card:focus-visible{outline:none}",
   ".hrh-card-img img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}",
   ".hrh-cap{display:flex;justify-content:space-between;padding-top:10px;font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;line-height:1}",
+  ".hrh-detail{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:clamp(16px,4vw,48px);background:rgba(4,7,16,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:hrh-fade .25s ease both}",
+  ".hrh-detail-panel{position:relative;width:min(560px,100%);max-height:100%;overflow:auto;padding:clamp(20px,3vw,32px);border-radius:20px;border:1px solid rgba(167,139,250,.35);background:#0f1530;box-shadow:0 30px 80px rgba(0,0,0,.55);color:#f7f3ee}",
+  ".hrh-detail-panel img{width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,255,255,.08);margin-bottom:18px}",
+  ".hrh-detail-index{margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:.18em;color:#a5b4fc}",
+  ".hrh-detail-panel h2{margin:0;font-family:Anton,Impact,'Arial Narrow',sans-serif;font-size:34px;font-weight:400;line-height:1;letter-spacing:.02em;text-transform:uppercase}",
+  ".hrh-detail-panel p{margin:12px 0 0;font-size:15px;line-height:1.6;color:#c7cede}",
+  ".hrh-detail-close{position:absolute;top:14px;right:14px;width:36px;height:36px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:inherit;font-size:20px;line-height:1;cursor:pointer}",
+  ".hrh-detail-close:hover{background:rgba(255,255,255,.16)}",
   "@keyframes hrh-rise{from{transform:translateY(60%);filter:blur(12px);opacity:0}60%{opacity:1}to{transform:none;filter:blur(0);opacity:1}}",
   "@keyframes hrh-port{from{clip-path:inset(0 0 100% 0);filter:blur(8px)}to{clip-path:inset(0 0 0 0);filter:blur(0)}}",
   "@keyframes hrh-fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}",
@@ -215,6 +227,7 @@ export default function HelixRibbonHero({
   const tiles = projects.slice(0, 6)
   const [ready, setReady] = React.useState(false)
   const [reduced] = React.useState(prefersReduced)
+  const [selected, setSelected] = React.useState<number | null>(null)
 
   // Lay out once the faces are in (or after 2.5 s without them), so the
   // headline is measured once and its intro plays once.
@@ -233,6 +246,15 @@ export default function HelixRibbonHero({
       window.clearTimeout(t)
     }
   }, [])
+
+  React.useEffect(() => {
+    if (selected === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [selected])
 
   React.useEffect(() => {
     const root = rootRef.current
@@ -440,6 +462,7 @@ export default function HelixRibbonHero({
         const t = calm ? seg(p, PHASE.calmIn[0], PHASE.calmIn[1]) : gridCard(p, i)
         if (t <= 0) {
           el.style.opacity = "0"
+          el.style.pointerEvents = "none"
           continue
         }
         const img = el.firstElementChild as HTMLElement
@@ -447,37 +470,30 @@ export default function HelixRibbonHero({
         if (calm) {
           el.style.opacity = String(t)
           el.style.transform = "translate(" + px(slot.x) + "," + px(baseY + slot.y) + ")"
+          el.style.clipPath = "none"
           img.style.width = px(L.tw)
           img.style.height = px(L.th)
+          el.style.width = px(L.tw)
+          el.style.pointerEvents = "auto"
           cap.style.opacity = "1"
           continue
         }
-        // from the top edge, where the ribbon left, larger and tipped back
-        const k = 1 - t
-        const grow = 1 + 0.4 * k
-        const w = L.tw * grow
-        const h = L.th * grow
-        // each card arrives from its own side, so none crosses a landed one:
-        // the first row from the left, the top and the right, later rows from below
-        const row = Math.floor(i / L.cols)
-        const col = i % L.cols
-        const sx = slot.x - (w - L.tw) / 2
-        const sy = baseY + slot.y
-        let fromX = sx
-        let fromY = sy
-        if (row > 0) fromY = H + h * 0.1
-        else if (col === 0) fromX = -w * 1.05
-        else if (col === L.cols - 1) fromX = W + w * 0.05
-        else fromY = -h * 1.05
-        const x = sx + (fromX - sx) * k
-        const y = sy + (fromY - sy) * k
-        img.style.width = px(w)
-        img.style.height = px(h)
-        el.style.width = px(w)
-        el.style.opacity = String(Math.min(1, t * 3))
-        img.style.filter = k > 0.01 ? "blur(" + (k * 7).toFixed(2) + "px)" : ""
-        el.style.transform = "translate(" + px(x) + "," + px(y) + ") perspective(" + px(L.persp) + ") rotateX(" + (k * 16).toFixed(2) + "deg)"
-        cap.style.opacity = String(seg(t, 0.8, 1))
+        // Pendulum wipe: the card hangs from a point above its slot and swings
+        // in, wiping open as it settles. Alternate sides so the grid rocks.
+        const side = i % 2 === 0 ? -1 : 1
+        const angle = side * 0.34 * (1 - t) * Math.cos(Math.PI * 2 * 1.2 * t)
+        const pivot = L.th * 0.9 + 70
+        el.style.transformOrigin = "50% " + px(-pivot)
+        el.style.transform =
+          "translate(" + px(slot.x) + "," + px(baseY + slot.y) + ") rotate(" + angle.toFixed(4) + "rad)"
+        el.style.clipPath = t >= 0.995 ? "none" : "inset(0 " + ((1 - t) * 100).toFixed(2) + "% 0 0)"
+        img.style.width = px(L.tw)
+        img.style.height = px(L.th)
+        el.style.width = px(L.tw)
+        el.style.opacity = String(Math.min(1, t * 4))
+        img.style.filter = ""
+        el.style.pointerEvents = t > 0.85 ? "auto" : "none"
+        cap.style.opacity = String(seg(t, 0.72, 1))
       }
     }
 
@@ -606,7 +622,20 @@ export default function HelixRibbonHero({
 
         <div ref={gridRef} className="hrh-grid">
           {tiles.map((pr, i) => (
-            <div key={i} className="hrh-card">
+            <div
+              key={i}
+              className="hrh-card"
+              role="button"
+              tabIndex={0}
+              aria-label={"Explain " + pr.title}
+              onClick={() => setSelected(i)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault()
+                  setSelected(i)
+                }
+              }}
+            >
               <div className="hrh-card-img">
                 <img src={pr.src} alt={pr.title} width={720} height={480} style={{ maxWidth: "none" }} loading="lazy" draggable={false} />
               </div>
@@ -619,6 +648,34 @@ export default function HelixRibbonHero({
             </div>
           ))}
         </div>
+
+        {selected !== null && tiles[selected] ? (
+          <div
+            className="hrh-detail"
+            role="dialog"
+            aria-modal="true"
+            aria-label={tiles[selected].title + " explained"}
+            onClick={() => setSelected(null)}
+          >
+            <div className="hrh-detail-panel" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className="hrh-detail-close"
+                aria-label="Close explanation"
+                autoFocus
+                onClick={() => setSelected(null)}
+              >
+                ×
+              </button>
+              <img src={tiles[selected].src} alt="" width={720} height={480} />
+              <p className="hrh-detail-index">
+                {(selected + 1).toString().padStart(2, "0")} / {tiles.length.toString().padStart(2, "0")}
+              </p>
+              <h2>{tiles[selected].title}</h2>
+              <p>{tiles[selected].detail ?? "Milestone escrow, explained."}</p>
+            </div>
+          </div>
+        ) : null}
 
         <div ref={footRef} className="hrh-foot">
           <p className="hrh-bio hrh-fade">{bio}</p>
