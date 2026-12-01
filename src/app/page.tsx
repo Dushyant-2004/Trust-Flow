@@ -1,3 +1,4 @@
+import { BookOpen, ExternalLink, Wallet } from "lucide-react";
 import HelixRibbonHero, {
   type HelixProject,
 } from "@/components/ui/helix-ribbon-hero";
@@ -87,6 +88,116 @@ export default function Home() {
         background="#06120f"
         foreground="#f4f1e8"
       />
+      <SiteFooter />
     </main>
+  );
+}
+
+const footerLinks = [
+  { label: "Create escrow", href: "/create-escrow" },
+  { label: "Dashboard", href: "/dashboard" },
+  { label: "Home", href: "/" },
+];
+
+const footerSocial = [
+  { label: "Arbitrum Sepolia explorer", href: "https://sepolia.arbiscan.io", Icon: ExternalLink },
+  { label: "MetaMask wallet", href: "https://metamask.io", Icon: Wallet },
+  { label: "Arbitrum documentation", href: "https://docs.arbitrum.io", Icon: BookOpen },
+];
+
+const footerFacts = [
+  "Arbitrum Sepolia · chain 421614",
+  "Testnet only — never use real funds",
+  "One fixed token per deployment",
+];
+
+function SiteFooter() {
+  return (
+    <footer className="relative w-full overflow-hidden border-t border-white/[0.07] bg-[#06120f] text-[#f4f1e8]">
+      <div className="w-full px-[clamp(16px,2.2vw,32px)] pt-[clamp(32px,4vw,56px)]">
+        <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
+          <div>
+            <p className="text-[15px] font-semibold text-[#5eead4]">© 2026 TRUSTFLOW LLC</p>
+            <div className="mt-5 flex gap-3">
+              {footerSocial.map(({ label, href, Icon }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={label}
+                  className="inline-flex size-11 items-center justify-center rounded-[10px] border border-white/[0.14] text-[#f4f1e8] transition-colors hover:border-[#5eead4]/60 hover:bg-[#5eead4]/10 hover:text-[#5eead4]"
+                >
+                  <Icon aria-hidden className="size-[18px]" />
+                </a>
+              ))}
+            </div>
+            <p className="mt-6 text-[15px] leading-6 text-[#9fb8ae]">
+              Milestone escrow for independent work
+            </p>
+            <p className="text-[15px] leading-6 text-[#9fb8ae]">
+              Part of the <span className="font-semibold text-[#f4f1e8]">TRUSTFLOW</span> testnet
+              prototype
+            </p>
+          </div>
+
+          <nav aria-label="Footer" className="border-t border-white/[0.14] pt-4">
+            <h2 className="text-[15px] font-medium text-[#5eead4]">Our Product</h2>
+            <ul className="mt-5 space-y-4">
+              {footerLinks.map((l) => (
+                <li key={l.label}>
+                  <a
+                    href={l.href}
+                    className="text-[17px] text-[#e8e4d9] transition-colors hover:text-[#5eead4]"
+                  >
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div className="border-t border-white/[0.14] pt-4">
+            <h2 className="text-[15px] font-medium text-[#5eead4]">Network</h2>
+            <ul className="mt-5 space-y-4">
+              {footerFacts.map((fact) => (
+                <li key={fact} className="text-[17px] text-[#e8e4d9]">
+                  {fact}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-[clamp(32px,5vw,72px)] px-[clamp(16px,2.2vw,32px)]">
+        <svg
+          viewBox="0 0 1000 185"
+          role="presentation"
+          aria-hidden="true"
+          className="w-full opacity-50 transition-[opacity,filter,transform] duration-500 ease-out hover:-translate-y-1 hover:opacity-100 hover:drop-shadow-[0_0_48px_rgba(45,212,191,0.35)]"
+        >
+          <defs>
+            <linearGradient id="footer-word" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#0f766e" />
+              <stop offset="0.46" stopColor="#2dd4bf" />
+              <stop offset="1" stopColor="#fbbf24" />
+            </linearGradient>
+          </defs>
+          <text
+            x="500"
+            y="158"
+            textAnchor="middle"
+            textLength="1000"
+            lengthAdjust="spacingAndGlyphs"
+            fontFamily="Anton, Impact, 'Arial Narrow', sans-serif"
+            fontSize="180"
+            fill="url(#footer-word)"
+          >
+            TRUSTFLOW
+          </text>
+        </svg>
+      </div>
+    </footer>
   );
 }
