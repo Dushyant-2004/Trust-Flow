@@ -1,0 +1,24 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 600" width="480" height="600" role="img" aria-label="TRUSTFLOW shield emblem">
+  <defs>
+    <linearGradient id="a" x1="88" y1="96" x2="392" y2="512" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0d9488"/><stop offset="1" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="lock" x1="188" y1="300" x2="292" y2="388" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0d9488"/><stop offset="1" stop-color="#14b8a6"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.55">
+      <stop stop-color="#0d9488" stop-opacity="0.32"/><stop offset="1" stop-color="#f1eee5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="600" fill="#f1eee5"/>
+  <rect width="480" height="600" fill="url(#glow)"/>
+  <g stroke="#1a1f1c" stroke-opacity="0.05">
+    <path d="M0 150H480M0 300H480M0 450H480M160 0V600M320 0V600"/>
+  </g>
+  <path d="M240 84l156 56v150c0 106-66 184-156 224-90-40-156-118-156-224V140Z" fill="#faf7f0" stroke="url(#a)" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M240 84l156 56v150c0 106-66 184-156 224-90-40-156-118-156-224V140Z" fill="#0d9488" fill-opacity="0.06"/>
+  <rect x="176" y="300" width="128" height="104" rx="20" fill="url(#lock)"/>
+  <path d="M202 300v-28a38 38 0 0 1 76 0v28" fill="none" stroke="#d97706" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="240" cy="342" r="13" fill="#f1eee5"/>
+  <rect x="234" y="348" width="12" height="26" rx="6" fill="#f1eee5"/>
+</svg>

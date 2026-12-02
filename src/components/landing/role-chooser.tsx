@@ -33,11 +33,11 @@ export function RoleChooser() {
     <section
       id="roles"
       aria-labelledby="roles-heading"
-      className="border-t border-white/[0.07] bg-[#06120f] text-[#f4f1e8]"
+      className="border-t border-[var(--home-line)] bg-[var(--home-bg)] text-[var(--home-fg)]"
     >
       <div className="w-full px-[clamp(16px,2.2vw,32px)] py-[clamp(48px,6vw,88px)]">
         <div className="mx-auto max-w-[1200px]">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#5eead4]">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[var(--home-accent)]">
             Start here
           </p>
           <h2
@@ -46,7 +46,7 @@ export function RoleChooser() {
           >
             How are you using TRUSTFLOW?
           </h2>
-          <p className="mt-3 max-w-[62ch] text-[17px] leading-8 text-[#9fb8ae]">
+          <p className="mt-3 max-w-[62ch] text-[17px] leading-8 text-[var(--home-muted)]">
             This only changes what the dashboard shows you. Permissions always come
             from the escrow record on-chain, never from the role you pick.
           </p>
@@ -60,9 +60,9 @@ export function RoleChooser() {
                   setTrustflowRole(value);
                   router.push("/dashboard");
                 }}
-                className="group flex items-start gap-4 rounded-2xl border border-white/[0.14] bg-white/[0.02] p-6 text-left transition-colors hover:border-[#5eead4]/60 hover:bg-[#5eead4]/[0.07] focus-visible:border-[#5eead4]/60 focus-visible:outline-none"
+                className="group flex items-start gap-4 rounded-2xl border border-[var(--home-line)] bg-[var(--home-panel)] p-6 text-left transition-colors hover:border-[var(--home-accent)] hover:bg-[var(--home-tint)] focus-visible:border-[var(--home-accent)] focus-visible:outline-none"
               >
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.14] text-[#5eead4] transition-colors group-hover:border-[#5eead4]/40 group-hover:bg-[#5eead4]/10">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-[var(--home-line)] text-[var(--home-accent)] transition-colors group-hover:border-[var(--home-accent)] group-hover:bg-[var(--home-tint)]">
                   <Icon aria-hidden className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -70,10 +70,10 @@ export function RoleChooser() {
                     {label}
                     <ArrowRight
                       aria-hidden
-                      className="size-4 -translate-x-1 text-[#5eead4] opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100"
+                      className="size-4 -translate-x-1 text-[var(--home-accent)] opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100"
                     />
                   </span>
-                  <span className="mt-1 block text-[16px] leading-7 text-[#9fb8ae]">
+                  <span className="mt-1 block text-[16px] leading-7 text-[var(--home-muted)]">
                     {description}
                   </span>
                 </span>

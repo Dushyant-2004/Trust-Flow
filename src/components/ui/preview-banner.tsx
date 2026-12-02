@@ -3,13 +3,14 @@ import { Info } from "lucide-react";
 export function PreviewBanner() {
   return (
     <div
-      className="flex items-start gap-3 rounded-xl border border-amber-300/15 bg-amber-300/[0.06] px-4 py-3"
+      className="flex items-start gap-3 rounded-xl border border-tf-line bg-[#fafafa] px-4 py-3.5"
       role="note"
     >
-      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-200" />
-      <p className="text-sm leading-6 text-amber-100">
-        Preview environment. All projects, balances, and activity are sample
-        data; no funds are deposited, locked, or paid.
+      <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-tf-ink" />
+      <p className="text-sm leading-6 text-tf-ink/90">
+        Arbitrum Sepolia preview. Escrows, balances and milestones are read live
+        from the deployed contract; everything is testnet, so never use real
+        funds.
       </p>
     </div>
   );

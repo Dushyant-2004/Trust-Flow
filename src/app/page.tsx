@@ -3,6 +3,7 @@ import HelixRibbonHero, {
   type HelixProject,
 } from "@/components/ui/helix-ribbon-hero";
 import { RoleChooser } from "@/components/landing/role-chooser";
+import { HomeTheme } from "@/components/landing/home-theme";
 
 const steps: HelixProject[] = [
   {
@@ -48,7 +49,7 @@ const projects: HelixProject[] = [...steps, ...steps];
 
 export default function Home() {
   return (
-    <main className="w-full">
+    <HomeTheme>
       <HelixRibbonHero
         brand="TRUSTFLOW"
         greeting="Welcome to"
@@ -86,12 +87,12 @@ export default function Home() {
         count=""
         bio="Money sits in escrow, not in a promise. TRUSTFLOW locks each milestone's payment up front and releases it when the work is approved — clients pay for what ships, freelancers get paid when it does."
         scrollHint="Scroll to see the flow"
-        background="#06120f"
-        foreground="#f4f1e8"
+        background="var(--home-bg)"
+        foreground="var(--home-fg)"
       />
       <RoleChooser />
       <SiteFooter />
-    </main>
+    </HomeTheme>
   );
 }
 
@@ -115,11 +116,11 @@ const footerFacts = [
 
 function SiteFooter() {
   return (
-    <footer className="relative w-full overflow-hidden border-t border-white/[0.07] bg-[#06120f] text-[#f4f1e8]">
+    <footer className="relative w-full overflow-hidden border-t border-[var(--home-line)] bg-[var(--home-bg)] text-[var(--home-fg)]">
       <div className="w-full px-[clamp(16px,2.2vw,32px)] pt-[clamp(32px,4vw,56px)]">
         <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
           <div>
-            <p className="text-[18px] font-semibold text-[#5eead4]">© 2026 TRUSTFLOW LLC</p>
+            <p className="text-[18px] font-semibold text-[var(--home-accent)]">© 2026 TRUSTFLOW LLC</p>
             <div className="mt-12 flex gap-3">
               {footerSocial.map(({ label, hint, href, Icon }) => (
                 <a
@@ -128,7 +129,7 @@ function SiteFooter() {
                   target="_blank"
                   rel="noreferrer"
                   aria-label={label}
-                  className="group relative inline-flex size-11 items-center justify-center rounded-[10px] border border-white/[0.14] text-[#f4f1e8] transition-colors hover:border-[#5eead4]/60 hover:bg-[#5eead4]/10 hover:text-[#5eead4]"
+                  className="group relative inline-flex size-11 items-center justify-center rounded-[10px] border border-[var(--home-line)] text-[var(--home-fg)] transition-colors hover:border-[var(--home-accent)] hover:bg-[var(--home-tint)] hover:text-[var(--home-accent)]"
                 >
                   <Icon
                     aria-hidden
@@ -136,30 +137,30 @@ function SiteFooter() {
                   />
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute bottom-[calc(100%+8px)] left-0 z-10 translate-y-1 whitespace-nowrap rounded-md border border-[#5eead4]/25 bg-[#0c211c] px-2.5 py-1.5 text-[14px] font-semibold text-[#f4f1e8] opacity-0 shadow-lg transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100"
+                    className="pointer-events-none absolute bottom-[calc(100%+8px)] left-0 z-10 translate-y-1 whitespace-nowrap rounded-md border border-[var(--home-line)] bg-[var(--home-panel)] px-2.5 py-1.5 text-[14px] font-semibold text-[var(--home-fg)] opacity-0 shadow-lg transition-[opacity,transform] duration-200 group-hover:translate-y-0 group-hover:opacity-100"
                   >
                     {hint}
                   </span>
                 </a>
               ))}
             </div>
-            <p className="mt-6 text-[19px] leading-7 text-[#9fb8ae]">
+            <p className="mt-6 text-[19px] leading-7 text-[var(--home-muted)]">
               Milestone escrow for independent work
             </p>
-            <p className="text-[19px] leading-7 text-[#9fb8ae]">
-              Part of the <span className="font-semibold text-[#f4f1e8]">TRUSTFLOW</span> testnet
+            <p className="text-[19px] leading-7 text-[var(--home-muted)]">
+              Part of the <span className="font-semibold text-[var(--home-fg)]">TRUSTFLOW</span> testnet
               prototype
             </p>
           </div>
 
-          <nav aria-label="Footer" className="border-t border-white/[0.14] pt-4">
-            <h2 className="text-[19px] font-medium text-[#5eead4]">Our Product</h2>
+          <nav aria-label="Footer" className="border-t border-[var(--home-line)] pt-4">
+            <h2 className="text-[19px] font-medium text-[var(--home-accent)]">Our Product</h2>
             <ul className="mt-5 space-y-4">
               {footerLinks.map((l) => (
                 <li key={l.label}>
                   <a
                     href={l.href}
-                    className="text-[21px] text-[#e8e4d9] transition-colors hover:text-[#5eead4]"
+                    className="text-[21px] text-[var(--home-fg)] transition-colors hover:text-[var(--home-accent)]"
                   >
                     {l.label}
                   </a>
@@ -168,11 +169,11 @@ function SiteFooter() {
             </ul>
           </nav>
 
-          <div className="border-t border-white/[0.14] pt-4">
-            <h2 className="text-[19px] font-medium text-[#5eead4]">Network</h2>
+          <div className="border-t border-[var(--home-line)] pt-4">
+            <h2 className="text-[19px] font-medium text-[var(--home-accent)]">Network</h2>
             <ul className="mt-5 space-y-4">
               {footerFacts.map((fact) => (
-                <li key={fact} className="text-[21px] text-[#e8e4d9]">
+                <li key={fact} className="text-[21px] text-[var(--home-fg)]">
                   {fact}
                 </li>
               ))}

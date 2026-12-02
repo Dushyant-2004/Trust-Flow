@@ -101,7 +101,7 @@ export function DashboardOverview() {
 
   if (trustflowContractError || !trustflowContractAddress) {
     return (
-      <div className="rounded-2xl border border-amber-300/20 bg-amber-300/[0.05] p-5 text-sm leading-6 text-amber-100" role="alert">
+      <div className="rounded-2xl border border-tf-ink/20 bg-[#fafafa] p-5 text-base leading-7 text-tf-ink" role="alert">
         {trustflowContractError ??
           "The deployed escrow address is not configured. Set NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS in .env.local, then restart Next.js."}
       </div>
@@ -110,31 +110,39 @@ export function DashboardOverview() {
 
   if (!role) {
     return (
-      <div className="surface-card rounded-2xl px-6 py-12 text-center">
-        <p className="text-sm text-slate-300" role="status">
+      <div className="surface-card rounded-2xl px-6 py-14 text-center">
+        <p className="text-base text-tf-ink/85" role="status">
           Taking you to the role picker on the home page…
         </p>
+        <Link
+          className="mt-4 inline-flex h-11 items-center rounded-xl bg-tf-ink px-5 text-base font-bold text-tf-paper transition hover:bg-[#2b2b2b]"
+          href="/#roles"
+        >
+          Choose a role
+        </Link>
       </div>
     );
   }
 
   if (!account.isConnected) {
     return (
-      <div className="surface-card rounded-2xl px-6 py-12 text-center">
-        <span className="inline-flex items-center gap-2 rounded-full border border-indigo-300/20 bg-indigo-300/[0.08] px-3 py-1 text-xs font-medium text-indigo-100">
+      <div className="surface-card rounded-2xl px-6 py-14 text-center">
+        <span className="inline-flex items-center gap-2 rounded-full border border-tf-ink/30 bg-tf-ink/10 px-4 py-1.5 text-sm font-semibold text-tf-ink">
           {role === "client" ? "Client" : "Freelancer"} · connect to continue
         </span>
-        <WalletCards aria-hidden="true" className="mx-auto mt-5 size-8 text-indigo-200" />
-        <h2 className="mt-4 text-lg font-semibold text-white">Connect your wallet</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">
+        <WalletCards aria-hidden="true" className="mx-auto mt-6 size-10 text-tf-ink" />
+        <h2 className="mt-4 text-2xl font-semibold tracking-tight text-tf-ink">
+          Connect your wallet
+        </h2>
+        <p className="mx-auto mt-2 max-w-lg text-base leading-7 text-tf-muted">
           Connect the MetaMask account you use as a {role}. The dashboard will only
           list escrows where this address holds that role on-chain.
         </p>
-        <div className="mt-6 flex justify-center">
+        <div className="mt-7 flex justify-center">
           <WalletConnection />
         </div>
         <button
-          className="mt-5 text-xs font-medium text-slate-400 underline decoration-white/20 underline-offset-4 transition hover:text-slate-100"
+          className="mt-6 text-sm font-medium text-tf-muted underline decoration-tf-ink/30 underline-offset-4 transition hover:text-tf-ink"
           onClick={() => {
             setTrustflowRole(undefined);
             router.push("/#roles");
@@ -149,7 +157,7 @@ export function DashboardOverview() {
 
   if (isLoading || paymentToken.isLoading) {
     return (
-      <div aria-busy="true" className="surface-card animate-pulse rounded-2xl p-8 text-sm text-slate-300" role="status">
+      <div aria-busy="true" className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85" role="status">
         Loading escrow records from Arbitrum Sepolia…
       </div>
     );
@@ -157,11 +165,11 @@ export function DashboardOverview() {
 
   if (isError || paymentToken.isError) {
     return (
-      <div className="rounded-2xl border border-rose-300/20 bg-rose-300/[0.05] p-5 text-sm text-rose-100" role="alert">
+      <div className="rounded-2xl border border-tf-ink/20 bg-[#fafafa] p-5 text-base text-tf-ink" role="alert">
         <p>Could not load escrow records from the configured contract.</p>
-        {error instanceof Error && <p className="mt-2 text-xs">{error.message}</p>}
+        {error instanceof Error && <p className="mt-2 text-sm">{error.message}</p>}
         <button
-          className="mt-4 rounded-lg border border-rose-100/20 px-3 py-2 text-xs font-medium hover:bg-rose-100/[0.05]"
+          className="mt-4 h-11 rounded-lg border border-tf-ink/20 px-4 text-sm font-semibold hover:bg-tf-ink/[0.06]"
           onClick={() => void refetch()}
           type="button"
         >
@@ -185,88 +193,87 @@ export function DashboardOverview() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-9">
       <section
         aria-label="Session role"
-        className="surface-card flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between"
+        className="surface-card flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
       >
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-muted">
             Viewing as
           </p>
-          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-300/20 bg-indigo-300/[0.08] px-2.5 py-1 text-xs font-medium text-indigo-100">
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-tf-ink/30 bg-tf-ink/10 px-3.5 py-1.5 text-sm font-semibold text-tf-ink">
               {role === "client" ? (
-                <Briefcase aria-hidden="true" className="size-3.5" />
+                <Briefcase aria-hidden="true" className="size-4" />
               ) : (
-                <Laptop aria-hidden="true" className="size-3.5" />
+                <Laptop aria-hidden="true" className="size-4" />
               )}
               {role === "client" ? "Client" : "Freelancer"}
             </span>
-            <span className="break-all font-mono text-xs text-slate-300">
+            <span className="break-all font-mono text-sm text-tf-ink/85">
               {account.address}
             </span>
-          </p>
+          </div>
         </div>
         <button
-          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 text-xs font-medium text-slate-200 transition hover:border-indigo-300/40 hover:text-white"
+          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] px-4 text-sm font-semibold text-tf-ink transition hover:border-tf-ink/50 hover:bg-tf-ink/10 hover:text-tf-ink"
           onClick={() => {
             setTrustflowRole(undefined);
             router.push("/#roles");
           }}
           type="button"
         >
-          <Repeat aria-hidden="true" className="size-3.5" />
+          <Repeat aria-hidden="true" className="size-4" />
           Switch role
         </button>
       </section>
 
-      <section aria-label="On-chain account summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="On-chain account summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric) => (
-          <div className="surface-card rounded-2xl p-4 sm:p-5" key={metric.label}>
-            <p className="text-sm font-medium text-slate-300">{metric.label}</p>
-            <p className="mt-4 break-words text-2xl font-semibold tracking-tight text-white">
+          <div className="surface-card rounded-2xl p-5 sm:p-6" key={metric.label}>
+            <p className="text-base font-medium text-tf-ink/85">{metric.label}</p>
+            <p className="mt-4 break-words text-3xl font-semibold tracking-tight text-tf-ink">
               {metric.value}
-            </p>
-            <p className="mt-1 break-all text-xs text-slate-500">
-              Wallet {account.address}
             </p>
           </div>
         ))}
       </section>
 
-      <section className="min-w-0">
-        <div className="mb-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <section className="min-w-0" id="projects">
+        <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <h2 className="text-xl font-semibold text-white">Your escrow agreements</h2>
-            <p className="mt-1 text-sm text-slate-400">
+            <h2 className="text-2xl font-semibold tracking-tight text-tf-ink">
+              Your escrow agreements
+            </h2>
+            <p className="mt-2 text-base text-tf-muted">
               Agreement and milestone values are read directly from the contract.
             </p>
           </div>
           <Link
-            className="inline-flex h-10 items-center justify-center rounded-lg bg-indigo-400 px-4 text-sm font-semibold text-slate-950 transition hover:bg-indigo-300"
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-tf-ink px-5 text-base font-bold text-tf-paper transition hover:bg-[#2b2b2b]"
             href="/create-escrow"
           >
             Create escrow
           </Link>
         </div>
 
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row">
           <label className="relative min-w-0 flex-1">
             <span className="sr-only">Search on-chain escrows</span>
-            <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
+            <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-tf-muted/80" />
             <input
-              className="h-10 w-full rounded-xl border border-white/[0.09] bg-white/[0.025] pl-9 pr-3 text-sm text-slate-100 outline-none placeholder:text-slate-500 focus:border-indigo-300/40"
+              className="h-12 w-full rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] pl-11 pr-3 text-base text-tf-ink outline-none placeholder:text-tf-muted/80 focus:border-tf-ink/60"
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search escrow ID, title, address, or project hash…"
               type="search"
               value={query}
             />
           </label>
-          <label className="sm:w-48">
+          <label className="sm:w-52">
             <span className="sr-only">Filter escrows by status</span>
             <select
-              className="h-10 w-full rounded-xl border border-white/[0.09] bg-[#151e36] px-3 text-sm text-slate-200 outline-none focus:border-indigo-300/40"
+              className="h-12 w-full rounded-xl border border-tf-ink/15 bg-tf-paper px-3 text-base text-tf-ink outline-none focus:border-tf-ink/60"
               onChange={(event) => setStatusFilter(event.target.value)}
               value={statusFilter}
             >
@@ -276,16 +283,16 @@ export function DashboardOverview() {
         </div>
 
         {filteredEscrows.length === 0 ? (
-          <div className="surface-card rounded-2xl px-6 py-12 text-center">
-            <h3 className="text-base font-semibold text-white">No matching on-chain escrows</h3>
-            <p className="mt-2 text-sm text-slate-400">
+          <div className="surface-card rounded-2xl px-6 py-14 text-center">
+            <h3 className="text-lg font-semibold text-tf-ink">No matching on-chain escrows</h3>
+            <p className="mx-auto mt-2 max-w-lg text-base leading-7 text-tf-muted">
               {roleEscrows.length === 0
                 ? `No escrow on this contract names this wallet as the ${role}. Switch role if you hold the other side of an agreement.`
                 : "Try a different search or status filter."}
             </p>
           </div>
         ) : (
-          <div className="grid gap-3">
+          <div className="grid gap-4">
             {filteredEscrows.map((escrow) => {
               const isClient =
                 escrow.client.toLowerCase() === account.address?.toLowerCase();
@@ -294,42 +301,42 @@ export function DashboardOverview() {
                 escrow.fundedAmount - escrow.releasedAmount - escrow.refundedAmount;
               return (
                 <Link
-                  className="surface-card block rounded-2xl p-4 transition hover:bg-white/[0.04] sm:p-5"
+                  className="surface-card block rounded-2xl p-5 transition hover:border-tf-ink/40 hover:bg-tf-ink/[0.04] sm:p-6"
                   href={`/escrow/${escrow.id.toString()}`}
                   key={escrow.id.toString()}
                 >
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                  <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-semibold text-white">
+                        <h3 className="text-lg font-semibold text-tf-ink">
                           {briefTitle ?? `Escrow #${escrow.id.toString()}`}
                         </h3>
-                        <span className="rounded-full border border-white/[0.08] px-2.5 py-1 text-xs text-slate-300">
+                        <span className="rounded-full border border-tf-ink/15 px-3 py-1 text-sm text-tf-ink/85">
                           {getEscrowStatus(escrow.status)}
                         </span>
-                        <span className="rounded-full bg-indigo-300/[0.08] px-2.5 py-1 text-xs text-indigo-100">
+                        <span className="rounded-full bg-tf-ink/12 px-3 py-1 text-sm font-medium text-tf-ink">
                           {isClient ? "Client" : "Freelancer"}
                         </span>
                       </div>
                       {briefTitle && (
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-2 text-sm text-tf-muted/80">
                           Escrow #{escrow.id.toString()}
                         </p>
                       )}
-                      <p className="mt-2 break-all font-mono text-xs text-slate-500">
+                      <p className="mt-3 break-all font-mono text-sm text-tf-muted/80">
                         Project ref {shortenHash(escrow.projectRef)}
                       </p>
-                      <p className="mt-2 break-all text-xs text-slate-400">
+                      <p className="mt-2 break-all text-sm leading-6 text-tf-muted">
                         Client {escrow.client} · Freelancer {escrow.freelancer}
                       </p>
                     </div>
                     <div className="shrink-0 sm:text-right">
-                      <p className="text-sm font-semibold text-white">
+                      <p className="text-xl font-semibold text-tf-ink">
                         {paymentToken.decimals === undefined
                           ? "—"
                           : `${formatTokenAmount(locked, paymentToken.decimals)} ${paymentToken.symbol ?? ""}`}
                       </p>
-                      <p className="mt-1 text-xs text-slate-400">
+                      <p className="mt-1 text-sm text-tf-muted">
                         {escrow.paidMilestones.toString()} / {escrow.milestoneCount.toString()} milestones paid
                       </p>
                     </div>
@@ -340,7 +347,7 @@ export function DashboardOverview() {
           </div>
         )}
 
-        <p className="mt-5 text-xs leading-5 text-slate-500">
+        <p className="mt-6 max-w-3xl text-sm leading-6 text-tf-muted/80">
           This dashboard reads escrow IDs sequentially from the contract. The
           contract does not store human-readable project names; titles appear
           when a brief is available in this browser or was opened from a shared

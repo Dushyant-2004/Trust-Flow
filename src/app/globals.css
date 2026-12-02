@@ -48,6 +48,14 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* Workspace palette — plain black and white. */
+@theme {
+  --color-tf-paper: #ffffff;
+  --color-tf-ink: #0f0f0f;
+  --color-tf-muted: #6b6b6b;
+  --color-tf-line: #e5e5e5;
+}
+
 :root {
   color-scheme: dark;
   --background: oklch(0.16 0.035 264);
@@ -126,6 +134,49 @@
 .surface-subtle {
   background: oklch(0.23 0.04 264 / 68%);
   border: 1px solid oklch(1 0 0 / 8%);
+}
+
+/* Landing page palette — one place for both themes. */
+[data-home-theme="dark"] {
+  --home-bg: #06120f;
+  --home-fg: #f4f1e8;
+  --home-accent: #5eead4;
+  --home-muted: #9fb8ae;
+  --home-panel: #0a1f1a;
+  --home-line: rgba(244, 241, 232, 0.14);
+  --home-tint: rgba(94, 234, 212, 0.08);
+  --home-cta-bg: #f4f1e8;
+  --home-cta-fg: #06120f;
+}
+
+[data-home-theme="light"] {
+  --home-bg: #f1eee5;
+  --home-fg: #1a1f1c;
+  --home-accent: #0e6b61;
+  --home-muted: #5d6660;
+  --home-panel: #e9e4d8;
+  --home-line: rgba(26, 31, 28, 0.16);
+  --home-tint: rgba(14, 107, 97, 0.09);
+  --home-cta-bg: #1a1f1c;
+  --home-cta-fg: #f5f2ea;
+}
+
+/* Dashboard / workspace shell: plain monochrome, no gradients. */
+.workspace {
+  color-scheme: light;
+  background: #ffffff;
+  color: #0f0f0f;
+}
+
+.workspace .surface-card {
+  background: #ffffff;
+  border: 1px solid #e5e5e5;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.workspace .surface-subtle {
+  background: #fafafa;
+  border: 1px solid #e5e5e5;
 }
 
 .eyebrow {
