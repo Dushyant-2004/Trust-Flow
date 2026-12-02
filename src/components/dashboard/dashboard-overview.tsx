@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Briefcase, Laptop, Repeat, Search, WalletCards } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { useAccount } from "wagmi";
 import { loadEscrowMetadata } from "@/lib/escrow-metadata";
 import { getEscrowStatus, formatTokenAmount, shortenHash } from "@/lib/web3/escrow-format";
@@ -15,62 +17,24 @@ import { WalletConnection } from "@/components/wallet/wallet-connection";
 import {
   setTrustflowRole,
   useTrustflowRole,
-  type TrustflowRole,
 } from "@/lib/web3/use-trustflow-role";
 
 const statusOptions = ["All statuses", "Created", "Active", "Completed", "Cancelled"];
 
-const roles: { value: TrustflowRole; label: string; description: string; icon: typeof Briefcase }[] = [
-  {
-    value: "client",
-    label: "I'm a Client",
-    description: "I hire freelancers, create escrow agreements and fund milestones.",
-    icon: Briefcase,
-  },
-  {
-    value: "freelancer",
-    label: "I'm a Freelancer",
-    description: "I accept projects, submit milestone work and receive payments.",
-    icon: Laptop,
-  },
-];
+const subscribeNoop = () => () => {};
 
-function RolePicker() {
-  return (
-    <section className="surface-card rounded-2xl p-6">
-      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
-        Step 1 of 2 · Choose a role
-      </p>
-      <h2 className="mt-2 text-lg font-semibold text-white">
-        How are you using TRUSTFLOW?
-      </h2>
-      <p className="mt-2 text-sm leading-6 text-slate-400">
-        This only changes what the dashboard shows you. Permissions always come
-        from the escrow record on-chain, never from the role you pick.
-      </p>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        {roles.map(({ value, label, description, icon: Icon }) => (
-          <button
-            className="rounded-2xl border border-white/[0.09] bg-white/[0.025] p-5 text-left transition hover:border-indigo-300/40 hover:bg-indigo-300/[0.06]"
-            key={value}
-            onClick={() => setTrustflowRole(value)}
-            type="button"
-          >
-            <Icon aria-hidden="true" className="size-6 text-indigo-200" />
-            <span className="mt-4 block text-base font-semibold text-white">{label}</span>
-            <span className="mt-1 block text-sm leading-6 text-slate-400">{description}</span>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 export function DashboardOverview() {
   const account = useAccount();
   const { escrows, isLoading, isError, error, refetch } = useUserEscrows();
   const paymentToken = usePaymentToken();
   const role = useTrustflowRole();
+  const router = useRouter();
+  // The role is picked on the home page; a direct visit goes back to that picker.
+  const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  useEffect(() => {
+    if (isHydrated && !role) router.replace("/#roles");
+  }, [isHydrated, role, router]);
   // The role only filters this view. The contract stays the source of truth for
   // who may do what, so a wrong pick can never unlock an action.
   const roleEscrows = useMemo(() => {
@@ -145,14 +109,20 @@ export function DashboardOverview() {
   }
 
   if (!role) {
-    return <RolePicker />;
+    return (
+      <div className="surface-card rounded-2xl px-6 py-12 text-center">
+        <p className="text-sm text-slate-300" role="status">
+          Taking you to the role picker on the home page…
+        </p>
+      </div>
+    );
   }
 
   if (!account.isConnected) {
     return (
       <div className="surface-card rounded-2xl px-6 py-12 text-center">
         <span className="inline-flex items-center gap-2 rounded-full border border-indigo-300/20 bg-indigo-300/[0.08] px-3 py-1 text-xs font-medium text-indigo-100">
-          {role === "client" ? "Client" : "Freelancer"} · step 2 of 2
+          {role === "client" ? "Client" : "Freelancer"} · connect to continue
         </span>
         <WalletCards aria-hidden="true" className="mx-auto mt-5 size-8 text-indigo-200" />
         <h2 className="mt-4 text-lg font-semibold text-white">Connect your wallet</h2>
@@ -165,7 +135,10 @@ export function DashboardOverview() {
         </div>
         <button
           className="mt-5 text-xs font-medium text-slate-400 underline decoration-white/20 underline-offset-4 transition hover:text-slate-100"
-          onClick={() => setTrustflowRole(undefined)}
+          onClick={() => {
+            setTrustflowRole(undefined);
+            router.push("/#roles");
+          }}
           type="button"
         >
           Change role
@@ -237,7 +210,10 @@ export function DashboardOverview() {
         </div>
         <button
           className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 text-xs font-medium text-slate-200 transition hover:border-indigo-300/40 hover:text-white"
-          onClick={() => setTrustflowRole(undefined)}
+          onClick={() => {
+            setTrustflowRole(undefined);
+            router.push("/#roles");
+          }}
           type="button"
         >
           <Repeat aria-hidden="true" className="size-3.5" />

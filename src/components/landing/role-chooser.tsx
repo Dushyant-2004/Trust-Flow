@@ -1,0 +1,87 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { ArrowRight, Briefcase, Laptop } from "lucide-react";
+import {
+  setTrustflowRole,
+  type TrustflowRole,
+} from "@/lib/web3/use-trustflow-role";
+
+const roles: { value: TrustflowRole; label: string; description: string; icon: typeof Briefcase }[] = [
+  {
+    value: "client",
+    label: "I'm a Client",
+    description: "I hire freelancers, create escrow agreements and fund milestones.",
+    icon: Briefcase,
+  },
+  {
+    value: "freelancer",
+    label: "I'm a Freelancer",
+    description: "I accept projects, submit milestone work and receive payments.",
+    icon: Laptop,
+  },
+];
+
+/**
+ * Entry point for the app. Picking a role only decides which side of the
+ * dashboard opens; on-chain permissions always come from the escrow record.
+ */
+export function RoleChooser() {
+  const router = useRouter();
+
+  return (
+    <section
+      id="roles"
+      aria-labelledby="roles-heading"
+      className="border-t border-white/[0.07] bg-[#06120f] text-[#f4f1e8]"
+    >
+      <div className="w-full px-[clamp(16px,2.2vw,32px)] py-[clamp(48px,6vw,88px)]">
+        <div className="mx-auto max-w-[1200px]">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#5eead4]">
+            Start here
+          </p>
+          <h2
+            id="roles-heading"
+            className="mt-3 text-[clamp(26px,3.2vw,42px)] font-semibold leading-tight tracking-tight"
+          >
+            How are you using TRUSTFLOW?
+          </h2>
+          <p className="mt-3 max-w-[62ch] text-[17px] leading-8 text-[#9fb8ae]">
+            This only changes what the dashboard shows you. Permissions always come
+            from the escrow record on-chain, never from the role you pick.
+          </p>
+
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            {roles.map(({ value, label, description, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => {
+                  setTrustflowRole(value);
+                  router.push("/dashboard");
+                }}
+                className="group flex items-start gap-4 rounded-2xl border border-white/[0.14] bg-white/[0.02] p-6 text-left transition-colors hover:border-[#5eead4]/60 hover:bg-[#5eead4]/[0.07] focus-visible:border-[#5eead4]/60 focus-visible:outline-none"
+              >
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-white/[0.14] text-[#5eead4] transition-colors group-hover:border-[#5eead4]/40 group-hover:bg-[#5eead4]/10">
+                  <Icon aria-hidden className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 text-[20px] font-semibold">
+                    {label}
+                    <ArrowRight
+                      aria-hidden
+                      className="size-4 -translate-x-1 text-[#5eead4] opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100"
+                    />
+                  </span>
+                  <span className="mt-1 block text-[16px] leading-7 text-[#9fb8ae]">
+                    {description}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

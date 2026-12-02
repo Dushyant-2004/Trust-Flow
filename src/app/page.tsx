@@ -2,6 +2,7 @@ import { BookOpen, ExternalLink, Wallet } from "lucide-react";
 import HelixRibbonHero, {
   type HelixProject,
 } from "@/components/ui/helix-ribbon-hero";
+import { RoleChooser } from "@/components/landing/role-chooser";
 
 const steps: HelixProject[] = [
   {
@@ -80,7 +81,7 @@ export default function Home() {
           { label: "Dashboard", href: "/dashboard" },
           { label: "Create escrow", href: "/create-escrow" },
         ]}
-        signIn={{ label: "Sign In", href: "/dashboard" }}
+        signIn={{ label: "Sign In", href: "/#roles" }}
         cta={{ label: "Get Started", href: "/create-escrow" }}
         count=""
         bio="Money sits in escrow, not in a promise. TRUSTFLOW locks each milestone's payment up front and releases it when the work is approved — clients pay for what ships, freelancers get paid when it does."
@@ -88,6 +89,7 @@ export default function Home() {
         background="#06120f"
         foreground="#f4f1e8"
       />
+      <RoleChooser />
       <SiteFooter />
     </main>
   );
