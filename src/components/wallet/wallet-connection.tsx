@@ -3,6 +3,7 @@
 import { Check, LogOut, Wallet } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useTrustflowWallet } from "@/lib/web3/use-trustflow-wallet";
+import { setTrustflowRole } from "@/lib/web3/use-trustflow-role";
 
 type WalletConnectionProps = {
   compact?: boolean;
@@ -71,7 +72,10 @@ export function WalletConnection({ compact = false }: WalletConnectionProps) {
               aria-label="Disconnect wallet"
               className="flex size-9 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.03] text-slate-300 transition hover:border-rose-300/20 hover:bg-rose-300/[0.07] hover:text-rose-100 disabled:opacity-50"
               disabled={wallet.isDisconnecting}
-              onClick={() => void wallet.disconnect()}
+              onClick={() => {
+                setTrustflowRole(undefined);
+                void wallet.disconnect();
+              }}
               title="Disconnect wallet"
               type="button"
             >

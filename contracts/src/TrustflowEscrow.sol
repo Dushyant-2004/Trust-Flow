@@ -413,6 +413,40 @@ contract TrustflowEscrow is ReentrancyGuard {
         emit RefundProposalExpired(escrowId, milestoneId, proposer);
     }
 
+    /// @notice Returns an unsubmitted milestone's funds to the client after its deadline.
+    /// @dev Client-only. Eligibility is `Pending` plus a passed deadline, so work the
+    /// freelancer submitted on time can never be clawed back. Mirrors a refund payout.
+    /// @param escrowId Escrow containing the milestone.
+    /// @param milestoneId Zero-based milestone index.
+    function reclaimMilestone(uint256 escrowId, uint256 milestoneId) external nonReentrant {
+        Escrow storage escrow = _getEscrow(escrowId);
+        if (msg.sender != escrow.client) revert Unauthorized();
+        if (escrow.status != EscrowStatus.Active) revert InvalidEscrowState();
+
+        Milestone storage milestone = _getMilestone(escrowId, escrow, milestoneId);
+        if (milestone.status != MilestoneStatus.Pending) revert InvalidMilestoneState();
+        if (block.timestamp <= milestone.deadline) revert DeadlineNotPassed();
+
+        uint256 amount = milestone.amount;
+        _ensureAvailableBalance(escrow, amount);
+
+        milestone.status = MilestoneStatus.Refunded;
+        escrow.refundedAmount += amount;
+        escrow.unresolvedMilestones -= 1;
+        bool isFinal = _updateFinalStatus(escrow);
+
+        paymentToken.safeTransfer(escrow.client, amount);
+
+        emit MilestoneRefunded(escrowId, milestoneId, escrow.client, amount);
+        if (isFinal) {
+            if (escrow.paidMilestones == 0) {
+                emit EscrowCancelled(escrowId);
+            } else {
+                emit EscrowCompleted(escrowId);
+            }
+        }
+    }
+
     /// @notice Returns an escrow's summary and accounting values.
     /// @param escrowId Escrow to read.
     function getEscrow(uint256 escrowId) external view returns (Escrow memory) {

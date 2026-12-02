@@ -650,6 +650,90 @@ contract TrustflowEscrowTest {
         escrow.createEscrow(FREELANCER, keccak256("unordered"), milestones);
     }
 
+    function testClientReclaimsUnsubmittedMilestonesAfterDeadline() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        uint256 clientBalanceAfterFunding = token.balanceOf(CLIENT);
+
+        vm.warp(block.timestamp + 3 days);
+
+        vm.prank(CLIENT);
+        escrow.reclaimMilestone(escrowId, 0);
+
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Refunded,
+            "milestone not refunded"
+        );
+        require(
+            escrow.getEscrow(escrowId).status == TrustflowEscrow.EscrowStatus.Active,
+            "escrow closed too early"
+        );
+        require(
+            token.balanceOf(CLIENT) == clientBalanceAfterFunding + FIRST_AMOUNT,
+            "first milestone not returned"
+        );
+
+        vm.prank(CLIENT);
+        escrow.reclaimMilestone(escrowId, 1);
+
+        TrustflowEscrow.Escrow memory summary = escrow.getEscrow(escrowId);
+        require(summary.refundedAmount == TOTAL_AMOUNT, "wrong refunded total");
+        require(summary.unresolvedMilestones == 0, "milestones left unresolved");
+        require(
+            summary.status == TrustflowEscrow.EscrowStatus.Cancelled,
+            "all-reclaimed escrow should cancel"
+        );
+        require(token.balanceOf(address(escrow)) == 0, "escrow kept funds");
+    }
+
+    function testReclaimRequiresAPassedDeadline() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        uint64 deadline = escrow.getMilestone(escrowId, 0).deadline;
+
+        vm.expectRevert(TrustflowEscrow.DeadlineNotPassed.selector);
+        vm.prank(CLIENT);
+        escrow.reclaimMilestone(escrowId, 0);
+
+        vm.warp(deadline);
+
+        vm.expectRevert(TrustflowEscrow.DeadlineNotPassed.selector);
+        vm.prank(CLIENT);
+        escrow.reclaimMilestone(escrowId, 0);
+    }
+
+    function testReclaimRejectsSubmittedWork() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.prank(FREELANCER);
+        escrow.submitMilestone(escrowId, 0, keccak256("on time"));
+        vm.warp(block.timestamp + 2 days);
+
+        vm.expectRevert(TrustflowEscrow.InvalidMilestoneState.selector);
+        vm.prank(CLIENT);
+        escrow.reclaimMilestone(escrowId, 0);
+
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Submitted,
+            "submitted work was clawed back"
+        );
+    }
+
+    function testReclaimIsClientOnly() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        vm.warp(block.timestamp + 2 days);
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(FREELANCER);
+        escrow.reclaimMilestone(escrowId, 0);
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(OUTSIDER);
+        escrow.reclaimMilestone(escrowId, 0);
+    }
+
     function _createTwoMilestoneEscrow() private returns (uint256 escrowId) {
         TrustflowEscrow.MilestoneInput[] memory milestones = new TrustflowEscrow.MilestoneInput[](2);
         milestones[0] = TrustflowEscrow.MilestoneInput({

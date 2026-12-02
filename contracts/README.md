@@ -22,6 +22,9 @@ general-purpose withdrawal function.
 - An escrow that is never funded can be cancelled by its client once the first
   deadline has passed. Nothing is held at that point, so the call only clears
   the dead escrow; a funded escrow cannot be cancelled this way.
+- If the freelancer never submits a milestone, its client can reclaim that
+  milestone's funds once the milestone deadline has passed. Work submitted on
+  time cannot be reclaimed this way.
 - Paid milestones cannot be refunded.
 - All-refunded escrows become cancelled. Otherwise, an escrow becomes complete
   when every milestone has been paid or refunded.
@@ -31,6 +34,12 @@ general-purpose withdrawal function.
 The configured token must be a trusted, non-rebasing ERC-20. Funding rejects
 fee-on-transfer behavior. Direct token transfers to the contract are not
 accounted as escrow deposits and cannot be withdrawn.
+
+The configured token can still freeze funds outside the escrow's control. Circle
+controls Circle USDC and can pause transfers or blacklist an address, and no
+escrow logic can move a token that refuses to move. A blacklisted participant
+blocks transfers to them until Circle lifts it, while the other participant can
+still be paid.
 
 ## Deploy to Arbitrum Sepolia
 

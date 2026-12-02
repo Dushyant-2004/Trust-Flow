@@ -1,5 +1,5 @@
 const contractErrors: Record<string, string> = {
-  DeadlineNotPassed: "The funding deadline has not passed yet.",
+  DeadlineNotPassed: "The deadline has not passed yet.",
   DeadlinePassed: "The milestone deadline has passed.",
   IncorrectFundingAmount:
     "The token transfer amount did not match the escrow amount. This payment token may be unsupported.",

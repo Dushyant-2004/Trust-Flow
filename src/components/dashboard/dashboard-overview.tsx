@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Search, WalletCards } from "lucide-react";
+import { Briefcase, Laptop, Repeat, Search, WalletCards } from "lucide-react";
 import { useAccount } from "wagmi";
 import { loadEscrowMetadata } from "@/lib/escrow-metadata";
 import { getEscrowStatus, formatTokenAmount, shortenHash } from "@/lib/web3/escrow-format";
@@ -11,18 +11,81 @@ import {
   trustflowContractError,
 } from "@/lib/web3/trustflow-contract-config";
 import { usePaymentToken, useUserEscrows } from "@/lib/web3/use-trustflow-contract";
+import { WalletConnection } from "@/components/wallet/wallet-connection";
+import {
+  setTrustflowRole,
+  useTrustflowRole,
+  type TrustflowRole,
+} from "@/lib/web3/use-trustflow-role";
 
 const statusOptions = ["All statuses", "Created", "Active", "Completed", "Cancelled"];
+
+const roles: { value: TrustflowRole; label: string; description: string; icon: typeof Briefcase }[] = [
+  {
+    value: "client",
+    label: "I'm a Client",
+    description: "I hire freelancers, create escrow agreements and fund milestones.",
+    icon: Briefcase,
+  },
+  {
+    value: "freelancer",
+    label: "I'm a Freelancer",
+    description: "I accept projects, submit milestone work and receive payments.",
+    icon: Laptop,
+  },
+];
+
+function RolePicker() {
+  return (
+    <section className="surface-card rounded-2xl p-6">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
+        Step 1 of 2 · Choose a role
+      </p>
+      <h2 className="mt-2 text-lg font-semibold text-white">
+        How are you using TRUSTFLOW?
+      </h2>
+      <p className="mt-2 text-sm leading-6 text-slate-400">
+        This only changes what the dashboard shows you. Permissions always come
+        from the escrow record on-chain, never from the role you pick.
+      </p>
+      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        {roles.map(({ value, label, description, icon: Icon }) => (
+          <button
+            className="rounded-2xl border border-white/[0.09] bg-white/[0.025] p-5 text-left transition hover:border-indigo-300/40 hover:bg-indigo-300/[0.06]"
+            key={value}
+            onClick={() => setTrustflowRole(value)}
+            type="button"
+          >
+            <Icon aria-hidden="true" className="size-6 text-indigo-200" />
+            <span className="mt-4 block text-base font-semibold text-white">{label}</span>
+            <span className="mt-1 block text-sm leading-6 text-slate-400">{description}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function DashboardOverview() {
   const account = useAccount();
   const { escrows, isLoading, isError, error, refetch } = useUserEscrows();
   const paymentToken = usePaymentToken();
+  const role = useTrustflowRole();
+  // The role only filters this view. The contract stays the source of truth for
+  // who may do what, so a wrong pick can never unlock an action.
+  const roleEscrows = useMemo(() => {
+    const wallet = account.address?.toLowerCase();
+    if (!role || !wallet) return [];
+    return escrows.filter(
+      (escrow) =>
+        (role === "client" ? escrow.client : escrow.freelancer).toLowerCase() === wallet,
+    );
+  }, [escrows, role, account.address]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All statuses");
   const [briefTitles, setBriefTitles] = useState<Record<string, string>>({});
 
-  const briefKey = escrows
+  const briefKey = roleEscrows
     .map((escrow) => escrow.projectRef)
     .join(",");
 
@@ -43,7 +106,7 @@ export function DashboardOverview() {
 
   const filteredEscrows = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    return escrows.filter((escrow) => {
+    return roleEscrows.filter((escrow) => {
       const briefTitle = briefTitles[escrow.projectRef.toLowerCase()];
       const matchesQuery =
         !normalizedQuery ||
@@ -57,16 +120,16 @@ export function DashboardOverview() {
         getEscrowStatus(escrow.status) === statusFilter;
       return matchesQuery && matchesStatus;
     });
-  }, [escrows, query, statusFilter, briefTitles]);
+  }, [roleEscrows, query, statusFilter, briefTitles]);
 
-  const totalLocked = escrows.reduce(
+  const totalLocked = roleEscrows.reduce(
     (total, escrow) =>
       total + escrow.fundedAmount - escrow.releasedAmount - escrow.refundedAmount,
     BigInt(0),
   );
-  const activeEscrows = escrows.filter((escrow) => escrow.status === 1).length;
-  const completedEscrows = escrows.filter((escrow) => escrow.status === 2).length;
-  const pendingApprovals = escrows.reduce(
+  const activeEscrows = roleEscrows.filter((escrow) => escrow.status === 1).length;
+  const completedEscrows = roleEscrows.filter((escrow) => escrow.status === 2).length;
+  const pendingApprovals = roleEscrows.reduce(
     (total, escrow) =>
       total + escrow.milestones.filter((milestone) => milestone?.status === "success" && milestone.result.status === 1).length,
     0,
@@ -81,14 +144,32 @@ export function DashboardOverview() {
     );
   }
 
+  if (!role) {
+    return <RolePicker />;
+  }
+
   if (!account.isConnected) {
     return (
       <div className="surface-card rounded-2xl px-6 py-12 text-center">
-        <WalletCards aria-hidden="true" className="mx-auto size-8 text-indigo-200" />
+        <span className="inline-flex items-center gap-2 rounded-full border border-indigo-300/20 bg-indigo-300/[0.08] px-3 py-1 text-xs font-medium text-indigo-100">
+          {role === "client" ? "Client" : "Freelancer"} · step 2 of 2
+        </span>
+        <WalletCards aria-hidden="true" className="mx-auto mt-5 size-8 text-indigo-200" />
         <h2 className="mt-4 text-lg font-semibold text-white">Connect your wallet</h2>
-        <p className="mt-2 text-sm text-slate-400">
-          Connect the client or freelancer wallet to load its escrow records from Arbitrum Sepolia.
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">
+          Connect the MetaMask account you use as a {role}. The dashboard will only
+          list escrows where this address holds that role on-chain.
         </p>
+        <div className="mt-6 flex justify-center">
+          <WalletConnection />
+        </div>
+        <button
+          className="mt-5 text-xs font-medium text-slate-400 underline decoration-white/20 underline-offset-4 transition hover:text-slate-100"
+          onClick={() => setTrustflowRole(undefined)}
+          type="button"
+        >
+          Change role
+        </button>
       </div>
     );
   }
@@ -132,6 +213,38 @@ export function DashboardOverview() {
 
   return (
     <div className="space-y-8">
+      <section
+        aria-label="Session role"
+        className="surface-card flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
+            Viewing as
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-300/20 bg-indigo-300/[0.08] px-2.5 py-1 text-xs font-medium text-indigo-100">
+              {role === "client" ? (
+                <Briefcase aria-hidden="true" className="size-3.5" />
+              ) : (
+                <Laptop aria-hidden="true" className="size-3.5" />
+              )}
+              {role === "client" ? "Client" : "Freelancer"}
+            </span>
+            <span className="break-all font-mono text-xs text-slate-300">
+              {account.address}
+            </span>
+          </p>
+        </div>
+        <button
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 text-xs font-medium text-slate-200 transition hover:border-indigo-300/40 hover:text-white"
+          onClick={() => setTrustflowRole(undefined)}
+          type="button"
+        >
+          <Repeat aria-hidden="true" className="size-3.5" />
+          Switch role
+        </button>
+      </section>
+
       <section aria-label="On-chain account summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map((metric) => (
           <div className="surface-card rounded-2xl p-4 sm:p-5" key={metric.label}>
@@ -190,8 +303,8 @@ export function DashboardOverview() {
           <div className="surface-card rounded-2xl px-6 py-12 text-center">
             <h3 className="text-base font-semibold text-white">No matching on-chain escrows</h3>
             <p className="mt-2 text-sm text-slate-400">
-              {escrows.length === 0
-                ? "No agreement involving this wallet was found on the configured contract."
+              {roleEscrows.length === 0
+                ? `No escrow on this contract names this wallet as the ${role}. Switch role if you hold the other side of an agreement.`
                 : "Try a different search or status filter."}
             </p>
           </div>
