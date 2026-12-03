@@ -39,6 +39,7 @@ milestone; the other must confirm before funds return to the client.
 | --- | --- |
 | `/` | Product overview with an illustrative project preview. The sample project is not connected to a wallet or blockchain. |
 | `/dashboard` | Reads agreements involving the connected wallet from the configured contract. |
+| `/freelancer` | Freelancer workspace: earnings, active escrows, milestone submission, pending payments and payment history. Each sidebar item is its own URL (`/freelancer/projects`, `/freelancer/history`, …). |
 | `/create-escrow` | Validates and reviews agreement details, then submits escrow creation on-chain. |
 | `/escrow/[id]` | Reads an agreement and its milestones and exposes the available participant actions. |
 
@@ -82,10 +83,14 @@ moves funds.
   scale to a large deployment.
 - The landing page's sample agreement and project figures are illustrative;
   they do not represent on-chain data.
-- This repository does not include a pre-deployed escrow address. Run the
-  deployment steps below, then set `NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS`.
-  Contract actions stay unavailable until you configure one. Use testnet tokens
-  only, and do not use this prototype to manage real funds.
+- This checkout ships with a testnet deployment address in `.env.local`. On a
+  fresh clone, run the deployment steps below (or set
+  `NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS` yourself); contract actions stay
+  unavailable until one is configured. Use testnet tokens only, and do not use
+  this prototype to manage real funds.
+- Each wallet is locked to one dashboard role (client or freelancer) after it
+  signs a free, gasless message. This is a product rule for the UI, not a
+  security boundary; on-chain permissions still come from the escrow record.
 
 ## Requirements
 
@@ -148,6 +153,33 @@ Arbitrum Sepolia RPC endpoint. If unset, the app uses Viem's default public
 endpoint. Both variables are public browser configuration; never put private
 keys or seed phrases in them.
 
+### Server storage (optional)
+
+Two server-only variables enable the small backend: hosting readable project
+briefs by their on-chain hash, and locking a wallet to one dashboard role.
+
+```text
+MONGODB_URI=mongodb+srv://...
+MONGODB_DB=trustflow
+```
+
+They are read only by route handlers and are never bundled into the browser.
+Leave them unset and the app still runs: briefs stay in the browser, and role
+locking is skipped. MongoDB creates its own TTL indexes on first request.
+
+Server routes:
+
+| Route | Purpose |
+| --- | --- |
+| `GET/POST /api/briefs/[projectRef]` | Read or publish a brief. The body must hash to `projectRef`, so it cannot be forged. |
+| `GET /api/roles/[address]` | The role a wallet is locked to, or `null`. |
+| `GET /api/roles/challenge` | One-time, five-minute signature challenge. |
+| `POST /api/roles/claim` | Verifies the signature and locks the wallet to a role. |
+
+All write routes require `application/json`, are capped at 32 KB (4 KB for role
+claims), and are rate limited per IP. No CORS headers are sent, so browsers
+block cross-origin calls.
+
 The app uses MetaMask's injected wallet provider and the Arbitrum Sepolia
 network (chain ID `421614`). To try the on-chain flows:
 
@@ -189,18 +221,17 @@ communication or dispute resolution between the parties.
 
 ```text
 src/
-  app/                 Next.js App Router pages and application providers
+  app/                 Next.js App Router pages, providers and API routes
   components/
-    dashboard/         On-chain dashboard and filtering
+    dashboard/         Client and freelancer dashboards
     escrow/            Create form and escrow details
-    landing/           Marketing page and illustrative preview
+    landing/           Marketing page, role chooser and theme switch
     layout/            Shared page shells
-    motion/            Animation components
     ui/                Reusable interface components
-    wallet/            Wallet connection UI
+    wallet/            Wallet connection and role verification
     web3/              Transaction feedback
-  lib/web3/             Wagmi setup, contract ABI, reads, writes, and formatting
-  lib/sample-data.ts    Sample data for the UI preview
+  lib/web3/            Wagmi setup, contract ABI, reads, writes, and formatting
+  lib/server/          MongoDB client, rate limiting, brief and role storage
 
 contracts/
   src/                 Solidity escrow contract

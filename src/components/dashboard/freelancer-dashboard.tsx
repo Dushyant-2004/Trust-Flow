@@ -24,6 +24,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { TransactionFeedback } from "@/components/web3/transaction-feedback";
+import { RoleGateView, useRoleGate } from "@/components/wallet/role-gate";
 import { WalletConnection } from "@/components/wallet/wallet-connection";
 import { loadEscrowMetadata } from "@/lib/escrow-metadata";
 import {
@@ -303,6 +304,7 @@ export function FreelancerDashboard({
 
   const { escrows, isLoading, isError, error, refetch } = useUserEscrows();
   const paymentToken = usePaymentToken();
+  const gate = useRoleGate(role);
   const block = useBlock({ watch: true });
   const now = block.data?.timestamp;
   const wallet = account.address?.toLowerCase();
@@ -435,6 +437,8 @@ export function FreelancerDashboard({
       </div>
     );
   }
+
+  if (gate.isBlocked) return <RoleGateView gate={gate} />;
 
   if (isLoading || paymentToken.isLoading) {
     return (

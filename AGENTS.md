@@ -96,9 +96,14 @@ src/
     layout.tsx                 Root layout, fonts, global dark theme
     providers.tsx              "use client" Wagmi + React Query providers
     page.tsx                   Landing route
-    dashboard/page.tsx         On-chain dashboard route
+    dashboard/page.tsx         On-chain client dashboard route
+    freelancer/[[...section]]/page.tsx  Freelancer workspace routes
     create-escrow/page.tsx     Create route
     escrow/[id]/page.tsx       Detail route (async params, Suspense fallback)
+    api/briefs/[projectRef]/route.ts  Brief publish/read (hash-verified)
+    api/roles/challenge/route.ts      Wallet role challenge
+    api/roles/claim/route.ts          Signature-verified role claim
+    api/roles/[address]/route.ts      Role lookup
     globals.css                Tailwind v4 theme tokens + surface utilities
   components/
     dashboard/                 On-chain overview, search, filters
@@ -110,10 +115,16 @@ src/
     wallet/                    MetaMask connect/disconnect/network UI
     web3/                      Transaction feedback
   lib/
-    sample-data.ts             Illustrative landing/demo data only
+    sample-data.ts             (removed — landing preview data now inline)
     utils.ts                   Re-exports `cn` from the `cn` package
     escrow-metadata.ts         Project brief hashing, local storage, share links
+    server/
+      mongo.ts                 Mongo client, DB resolution, TTL indexes
+      http.ts                  IP, size-limited body reader, Mongo rate limiter
+      briefs.ts                Brief collection access
+      roles.ts                 Wallet role challenge/claim verification
     web3/
+      role-claims.ts           Client calls for role lookup/challenge/claim
       config.ts                wagmi config: Arbitrum Sepolia + injected MetaMask
       trustflow-escrow-abi.ts  Escrow + ERC-20 ABIs
       trustflow-contract-config.ts  Env address validation, explorer URLs

@@ -14,6 +14,7 @@ import {
 } from "@/lib/web3/trustflow-contract-config";
 import { usePaymentToken, useUserEscrows } from "@/lib/web3/use-trustflow-contract";
 import { WalletConnection } from "@/components/wallet/wallet-connection";
+import { RoleGateView, useRoleGate } from "@/components/wallet/role-gate";
 import {
   setTrustflowRole,
   useTrustflowRole,
@@ -29,6 +30,7 @@ export function DashboardOverview() {
   const { escrows, isLoading, isError, error, refetch } = useUserEscrows();
   const paymentToken = usePaymentToken();
   const role = useTrustflowRole();
+  const gate = useRoleGate(role);
   const router = useRouter();
   // The role is picked on the home page; a direct visit goes back to that picker.
   const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
@@ -154,6 +156,8 @@ export function DashboardOverview() {
       </div>
     );
   }
+
+  if (gate.isBlocked) return <RoleGateView gate={gate} />;
 
   if (isLoading || paymentToken.isLoading) {
     return (

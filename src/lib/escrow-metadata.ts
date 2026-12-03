@@ -4,6 +4,14 @@ export const ESCROW_METADATA_VERSION = 1;
 const STORAGE_PREFIX = "trustflow:metadata:";
 const MAX_FRAGMENT_LENGTH = 20_000;
 
+// Field caps mirror the create form with headroom, and keep a hostile 32 KB
+// document from becoming a giant render. Anything the form accepts still passes.
+export const MAX_METADATA_TITLE = 200;
+export const MAX_METADATA_DESCRIPTION = 5_000;
+export const MAX_METADATA_MILESTONES = 20;
+export const MAX_METADATA_MILESTONE_TITLE = 200;
+export const MAX_METADATA_DEADLINE = 64;
+
 export type EscrowMetadataMilestone = {
   title: string;
   deadline: string;
@@ -154,8 +162,11 @@ export function parseEscrowMetadata(value: unknown): EscrowMetadata | undefined 
   if (!isRecord(value)) return undefined;
   if (value.version !== ESCROW_METADATA_VERSION) return undefined;
   if (typeof value.title !== "string" || !value.title.trim()) return undefined;
+  if (value.title.length > MAX_METADATA_TITLE) return undefined;
   if (typeof value.description !== "string") return undefined;
+  if (value.description.length > MAX_METADATA_DESCRIPTION) return undefined;
   if (!Array.isArray(value.milestones)) return undefined;
+  if (value.milestones.length > MAX_METADATA_MILESTONES) return undefined;
 
   const milestones: EscrowMetadataMilestone[] = [];
   for (const milestone of value.milestones) {
@@ -163,7 +174,9 @@ export function parseEscrowMetadata(value: unknown): EscrowMetadata | undefined 
     if (typeof milestone.title !== "string" || !milestone.title.trim()) {
       return undefined;
     }
+    if (milestone.title.length > MAX_METADATA_MILESTONE_TITLE) return undefined;
     if (typeof milestone.deadline !== "string") return undefined;
+    if (milestone.deadline.length > MAX_METADATA_DEADLINE) return undefined;
     milestones.push({ title: milestone.title, deadline: milestone.deadline });
   }
 
