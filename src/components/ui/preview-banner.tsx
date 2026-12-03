@@ -3,7 +3,7 @@ import { Info } from "lucide-react";
 export function PreviewBanner() {
   return (
     <div
-      className="flex items-start gap-3 rounded-xl border border-tf-line bg-[#fafafa] px-4 py-3.5"
+      className="flex items-start gap-3 rounded-xl border border-tf-line bg-tf-ink/[0.04] px-4 py-3.5"
       role="note"
     >
       <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-tf-ink" />

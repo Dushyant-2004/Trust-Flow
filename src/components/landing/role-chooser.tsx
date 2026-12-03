@@ -58,7 +58,7 @@ export function RoleChooser() {
                 type="button"
                 onClick={() => {
                   setTrustflowRole(value);
-                  router.push("/dashboard");
+                  router.push(value === "freelancer" ? "/freelancer" : "/dashboard");
                 }}
                 className="group flex items-start gap-4 rounded-2xl border border-[var(--home-line)] bg-[var(--home-panel)] p-6 text-left transition-colors hover:border-[var(--home-accent)] hover:bg-[var(--home-tint)] focus-visible:border-[var(--home-accent)] focus-visible:outline-none"
               >

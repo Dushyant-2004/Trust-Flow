@@ -101,7 +101,7 @@ export function DashboardOverview() {
 
   if (trustflowContractError || !trustflowContractAddress) {
     return (
-      <div className="rounded-2xl border border-tf-ink/20 bg-[#fafafa] p-5 text-base leading-7 text-tf-ink" role="alert">
+      <div className="rounded-2xl border border-tf-ink/20 bg-tf-ink/[0.04] p-5 text-base leading-7 text-tf-ink" role="alert">
         {trustflowContractError ??
           "The deployed escrow address is not configured. Set NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS in .env.local, then restart Next.js."}
       </div>
@@ -115,7 +115,7 @@ export function DashboardOverview() {
           Taking you to the role picker on the home page…
         </p>
         <Link
-          className="mt-4 inline-flex h-11 items-center rounded-xl bg-tf-ink px-5 text-base font-bold text-tf-paper transition hover:bg-[#2b2b2b]"
+          className="mt-4 inline-flex h-11 items-center rounded-xl bg-tf-accent px-5 text-base font-bold text-white transition hover:bg-tf-accent-soft"
           href="/#roles"
         >
           Choose a role
@@ -165,7 +165,7 @@ export function DashboardOverview() {
 
   if (isError || paymentToken.isError) {
     return (
-      <div className="rounded-2xl border border-tf-ink/20 bg-[#fafafa] p-5 text-base text-tf-ink" role="alert">
+      <div className="rounded-2xl border border-tf-ink/20 bg-tf-ink/[0.04] p-5 text-base text-tf-ink" role="alert">
         <p>Could not load escrow records from the configured contract.</p>
         {error instanceof Error && <p className="mt-2 text-sm">{error.message}</p>}
         <button
@@ -251,7 +251,7 @@ export function DashboardOverview() {
             </p>
           </div>
           <Link
-            className="inline-flex h-11 items-center justify-center rounded-xl bg-tf-ink px-5 text-base font-bold text-tf-paper transition hover:bg-[#2b2b2b]"
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-tf-accent px-5 text-base font-bold text-white transition hover:bg-tf-accent-soft"
             href="/create-escrow"
           >
             Create escrow

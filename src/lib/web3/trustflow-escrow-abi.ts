@@ -172,6 +172,78 @@ export const trustflowEscrowAbi = [
   },
 ] as const satisfies Abi;
 
+/** Escrow events, used by the dashboard for payment receipts and activity. */
+export const trustflowEventAbi = [
+  {
+    type: "event",
+    name: "EscrowFunded",
+    inputs: [
+      { name: "escrowId", type: "uint256", indexed: true },
+      { name: "client", type: "address", indexed: true },
+      { name: "token", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "MilestoneSubmitted",
+    inputs: [
+      { name: "escrowId", type: "uint256", indexed: true },
+      { name: "milestoneId", type: "uint256", indexed: true },
+      { name: "deliverableRef", type: "bytes32", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "MilestoneApproved",
+    inputs: [
+      { name: "escrowId", type: "uint256", indexed: true },
+      { name: "milestoneId", type: "uint256", indexed: true },
+      { name: "client", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "MilestonePaid",
+    inputs: [
+      { name: "escrowId", type: "uint256", indexed: true },
+      { name: "milestoneId", type: "uint256", indexed: true },
+      { name: "freelancer", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "RefundProposed",
+    inputs: [
+      { name: "escrowId", type: "uint256", indexed: true },
+      { name: "milestoneId", type: "uint256", indexed: true },
+      { name: "proposer", type: "address", indexed: true },
+    ],
+  },
+  {
+    type: "event",
+    name: "MilestoneRefunded",
+    inputs: [
+      { name: "escrowId", type: "uint256", indexed: true },
+      { name: "milestoneId", type: "uint256", indexed: true },
+      { name: "client", type: "address", indexed: true },
+      { name: "amount", type: "uint256", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "EscrowCompleted",
+    inputs: [{ name: "escrowId", type: "uint256", indexed: true }],
+  },
+  {
+    type: "event",
+    name: "EscrowCancelled",
+    inputs: [{ name: "escrowId", type: "uint256", indexed: true }],
+  },
+] as const satisfies Abi;
+
 export const paymentTokenAbi = [
   {
     type: "function",

@@ -10,40 +10,66 @@ import {
   Menu,
   Plus,
   X,
+  Briefcase,
+  FileUp,
+  History,
+  Clock,
+  Settings,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
+import { useAccount } from "wagmi";
 import { PreviewBanner } from "@/components/ui/preview-banner";
 import { WalletConnection } from "@/components/wallet/wallet-connection";
 
-const navigation = [
+type NavItem = {
+  label: string;
+  href: string;
+  icon: typeof LayoutDashboard;
+};
+
+const clientNavigation: NavItem[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "Escrow projects", href: "/dashboard#projects", icon: ArrowUpRight },
+];
+
+const freelancerNavigation: NavItem[] = [
+  { label: "Overview", href: "/freelancer", icon: LayoutDashboard },
+  { label: "My Projects", href: "/freelancer/projects", icon: Briefcase },
+  { label: "Active Escrows", href: "/freelancer/active", icon: ArrowUpRight },
+  { label: "Submit Milestone", href: "/freelancer/submit", icon: FileUp },
+  { label: "Pending Payments", href: "/freelancer/payments", icon: Clock },
+  { label: "Payment History", href: "/freelancer/history", icon: History },
+  { label: "Settings", href: "/freelancer/settings", icon: Settings },
 ];
 
 type DashboardShellProps = {
   title: string;
   description: string;
   children: ReactNode;
+  /** Which dashboard this shell frames; controls the sidebar and its CTA. */
+  variant?: "client" | "freelancer";
 };
 
 function NavigationLinks({
   pathname,
   onNavigate,
+  items,
 }: {
   pathname: string;
   onNavigate?: () => void;
+  items: NavItem[];
 }) {
   return (
     <>
-      {navigation.map(({ label, href, icon: Icon }) => {
-        const isActive = pathname === "/dashboard" && label === "Overview";
+      {items.map(({ label, href, icon: Icon }) => {
+        const isActive = pathname === href;
         return (
           <Link
             aria-current={isActive ? "page" : undefined}
             className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-base transition ${
               isActive
-                ? "bg-tf-ink/12 font-semibold text-tf-ink"
+                ? "bg-tf-accent/15 font-semibold text-tf-ink"
                 : "text-tf-muted hover:bg-tf-ink/[0.06] hover:text-tf-ink"
             }`}
             href={href}
@@ -59,12 +85,22 @@ function NavigationLinks({
   );
 }
 
-function ActiveNavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
+function ActiveNavigationLinks({
+  onNavigate,
+  items,
+}: {
+  onNavigate?: () => void;
+  items: NavItem[];
+}) {
   const pathname = usePathname();
-  return <NavigationLinks onNavigate={onNavigate} pathname={pathname} />;
+  return (
+    <NavigationLinks items={items} onNavigate={onNavigate} pathname={pathname} />
+  );
 }
 
-function SidebarContent() {
+function SidebarContent({ variant }: { variant: "client" | "freelancer" }) {
+  const items = variant === "freelancer" ? freelancerNavigation : clientNavigation;
+  const account = useAccount();
   return (
     <>
       <div className="px-6 py-6">
@@ -87,17 +123,19 @@ function SidebarContent() {
           Workspace
         </p>
         <nav aria-label="Workspace navigation" className="grid gap-1">
-          <Suspense fallback={<NavigationLinks pathname="" />}>
-            <ActiveNavigationLinks />
+          <Suspense fallback={<NavigationLinks items={items} pathname="" />}>
+            <ActiveNavigationLinks items={items} />
           </Suspense>
         </nav>
-        <Link
-          className="mt-7 flex items-center justify-center gap-2 rounded-xl bg-tf-ink px-3 py-3.5 text-base font-bold text-tf-paper transition hover:bg-[#2b2b2b]"
-          href="/create-escrow"
-        >
-          <Plus aria-hidden="true" className="size-5" />
-          Create escrow
-        </Link>
+        {variant === "client" && (
+          <Link
+            className="mt-7 flex items-center justify-center gap-2 rounded-xl bg-tf-accent px-3 py-3.5 text-base font-bold text-white shadow-lg shadow-tf-accent/20 transition hover:bg-tf-accent-soft"
+            href="/create-escrow"
+          >
+            <Plus aria-hidden="true" className="size-5" />
+            Create escrow
+          </Link>
+        )}
       </div>
       <div className="mt-auto p-4">
         <div className="rounded-2xl border border-tf-ink/20 bg-tf-ink/[0.06] p-4">
@@ -110,6 +148,11 @@ function SidebarContent() {
           <p className="mt-1 text-sm leading-6 text-tf-muted">
             Arbitrum Sepolia only. Never use real funds.
           </p>
+          {variant === "freelancer" && account.address && (
+            <p className="mt-3 break-all border-t border-tf-ink/10 pt-3 font-mono text-[11px] text-tf-muted">
+              {account.address}
+            </p>
+          )}
         </div>
       </div>
     </>
@@ -120,13 +163,16 @@ export function DashboardShell({
   title,
   description,
   children,
+  variant = "client",
 }: DashboardShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const items =
+    variant === "freelancer" ? freelancerNavigation : clientNavigation;
 
   return (
     <div className="workspace min-h-screen">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-tf-ink/10 bg-tf-paper/95 md:flex">
-        <SidebarContent />
+        <SidebarContent variant={variant} />
       </aside>
 
       <div className="min-h-screen md:pl-72">
@@ -176,19 +222,24 @@ export function DashboardShell({
                 initial={{ opacity: 0, height: 0 }}
               >
                 <div className="grid gap-1">
-                  <Suspense fallback={<NavigationLinks pathname="" />}>
+                  <Suspense
+                    fallback={<NavigationLinks items={items} pathname="" />}
+                  >
                     <ActiveNavigationLinks
+                      items={items}
                       onNavigate={() => setMenuOpen(false)}
                     />
                   </Suspense>
-                  <Link
-                    className="mt-2 flex items-center gap-3 rounded-xl bg-tf-ink px-3.5 py-3 text-base font-bold text-tf-paper"
-                    href="/create-escrow"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <Plus aria-hidden="true" className="size-5" />
-                    Create escrow
-                  </Link>
+                  {variant === "client" && (
+                    <Link
+                      className="mt-2 flex items-center gap-3 rounded-xl bg-tf-accent px-3.5 py-3 text-base font-bold text-white"
+                      href="/create-escrow"
+                      onClick={() => setMenuOpen(false)}
+                    >
+                      <Plus aria-hidden="true" className="size-5" />
+                      Create escrow
+                    </Link>
+                  )}
                 </div>
               </motion.nav>
             )}

@@ -25,7 +25,7 @@ export function WalletConnection({ compact = false }: WalletConnectionProps) {
     return (
       <button
         aria-busy="true"
-        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-tf-ink px-4 text-base font-bold text-tf-paper opacity-70"
+        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-tf-accent px-4 text-base font-bold text-white opacity-70"
         disabled
         type="button"
       >
@@ -63,7 +63,7 @@ export function WalletConnection({ compact = false }: WalletConnectionProps) {
             </span>
             <span
               aria-label={`Connected wallet ${wallet.shortAddress}`}
-              className="inline-flex items-center gap-2 rounded-xl border border-tf-ink/12 bg-tf-paper px-3 py-2 font-mono text-sm font-medium tracking-wide text-tf-ink"
+              className="inline-flex items-center gap-2 rounded-xl border border-tf-ink/12 bg-tf-ink/[0.06] px-3 py-2 font-mono text-sm font-medium tracking-wide text-tf-ink"
             >
               <Wallet aria-hidden="true" className="size-4 shrink-0 text-tf-ink" />
               {wallet.shortAddress}
@@ -85,7 +85,7 @@ export function WalletConnection({ compact = false }: WalletConnectionProps) {
 
           {wallet.isWrongNetwork && (
             <div
-              className="flex max-w-[22rem] items-center gap-3 rounded-xl border border-tf-ink bg-[#fafafa] px-3 py-2 text-sm text-tf-ink"
+              className="flex max-w-[22rem] items-center gap-3 rounded-xl border border-tf-ink bg-tf-ink/[0.04] px-3 py-2 text-sm text-tf-ink"
               role="alert"
             >
               <span>Wrong network</span>
@@ -102,7 +102,7 @@ export function WalletConnection({ compact = false }: WalletConnectionProps) {
         </div>
       ) : (
         <button
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-tf-ink px-4 text-base font-bold text-tf-paper transition hover:bg-[#2b2b2b] disabled:cursor-wait disabled:opacity-70"
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-tf-accent px-4 text-base font-bold text-white transition hover:bg-tf-accent-soft disabled:cursor-wait disabled:opacity-70"
           disabled={wallet.isConnecting}
           onClick={() => void wallet.connect()}
           type="button"
