@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useAccount, useBlock, usePublicClient } from "wagmi";
-import { keccak256, toBytes, type Hash, type Hex } from "viem";
+import { useAccount, useBlock } from "wagmi";
+import { keccak256, toBytes } from "viem";
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -17,7 +16,6 @@ import {
   History,
   Laptop,
   Lock,
-  Repeat,
   ShieldCheck,
   Wallet,
   WalletCards,
@@ -40,166 +38,25 @@ import {
   trustflowContractError,
 } from "@/lib/web3/trustflow-contract-config";
 import { trustflowChain } from "@/lib/web3/config";
-import { trustflowEventAbi } from "@/lib/web3/trustflow-escrow-abi";
+import {
+  readMilestones,
+  type WalletEscrow,
+} from "@/lib/web3/escrow-milestones";
+import {
+  timeAgo,
+  useEscrowTimeline,
+  type TimelineKind,
+} from "@/lib/web3/use-escrow-timeline";
 import {
   usePaymentToken,
   useTrustflowTransactions,
   useUserEscrows,
 } from "@/lib/web3/use-trustflow-contract";
-import {
-  setTrustflowRole,
-  useTrustflowRole,
-} from "@/lib/web3/use-trustflow-role";
+import { useTrustflowRole } from "@/lib/web3/use-trustflow-role";
 import { shortenAddress } from "@/lib/web3/wallet-utils";
-
-/** Block the escrow was deployed in — the start of its event history. */
-const DEPLOY_BLOCK = BigInt(334440224);
 
 const subscribeNoop = () => () => {};
 const NOTES_KEY = "trustflow:submission-notes";
-
-type EscrowList = ReturnType<typeof useUserEscrows>["escrows"];
-type WalletEscrow = EscrowList[number];
-
-type MilestoneRow = {
-  index: number;
-  amount: bigint;
-  deadline: bigint;
-  status: number;
-  deliverableRef: Hex;
-};
-
-function readMilestones(escrow: WalletEscrow): MilestoneRow[] {
-  return escrow.milestones.flatMap((entry, index) =>
-    entry?.status === "success"
-      ? [
-          {
-            index,
-            amount: entry.result.amount,
-            deadline: entry.result.deadline,
-            status: entry.result.status,
-            deliverableRef: entry.result.deliverableRef,
-          },
-        ]
-      : [],
-  );
-}
-
-type TimelineKind =
-  | "funded"
-  | "submitted"
-  | "approved"
-  | "paid"
-  | "refund-proposed"
-  | "refunded"
-  | "completed"
-  | "cancelled";
-
-type TimelineEvent = {
-  id: string;
-  kind: TimelineKind;
-  escrowId: bigint;
-  milestoneId?: bigint;
-  freelancer?: string;
-  amount?: bigint;
-  blockNumber: bigint;
-  timestamp: bigint;
-  txHash: Hash;
-};
-
-const asBig = (value: unknown) =>
-  typeof value === "bigint" ? value : BigInt(0);
-
-/**
- * Contract events from the deployment block to now: payment receipts for the
- * history table and a readable activity feed. Nothing is invented — if the RPC
- * refuses the range the section reports that instead of guessing.
- */
-function useEscrowTimeline(enabled: boolean) {
-  const client = usePublicClient();
-  return useQuery({
-    queryKey: ["trustflow-timeline", trustflowContractAddress],
-    enabled: enabled && Boolean(client && trustflowContractAddress),
-    retry: false,
-    staleTime: 30_000,
-    queryFn: async (): Promise<TimelineEvent[]> => {
-      if (!client || !trustflowContractAddress) return [];
-      const logs = await client.getContractEvents({
-        address: trustflowContractAddress,
-        abi: trustflowEventAbi,
-        fromBlock: DEPLOY_BLOCK,
-      });
-      const blockNumbers = [...new Set(logs.map((log) => log.blockNumber))];
-      const timestamps = new Map<bigint, bigint>();
-      await Promise.all(
-        blockNumbers.map(async (blockNumber) => {
-          const block = await client.getBlock({ blockNumber });
-          if (block.number !== null) timestamps.set(block.number, block.timestamp);
-        }),
-      );
-      return logs.flatMap((log): TimelineEvent[] => {
-        const args = log.args as unknown as Record<string, unknown>;
-        const base = {
-          id: `${log.transactionHash}-${log.logIndex}`,
-          escrowId: asBig(args.escrowId),
-          blockNumber: log.blockNumber,
-          timestamp: timestamps.get(log.blockNumber) ?? BigInt(0),
-          txHash: log.transactionHash,
-        };
-        switch (log.eventName) {
-          case "EscrowFunded":
-            return [{ ...base, kind: "funded", amount: asBig(args.amount) }];
-          case "MilestoneSubmitted":
-            return [
-              { ...base, kind: "submitted", milestoneId: asBig(args.milestoneId) },
-            ];
-          case "MilestoneApproved":
-            return [
-              {
-                ...base,
-                kind: "approved",
-                milestoneId: asBig(args.milestoneId),
-                amount: asBig(args.amount),
-              },
-            ];
-          case "MilestonePaid":
-            return [
-              {
-                ...base,
-                kind: "paid",
-                milestoneId: asBig(args.milestoneId),
-                amount: asBig(args.amount),
-                freelancer: String(args.freelancer ?? ""),
-              },
-            ];
-          case "RefundProposed":
-            return [
-              {
-                ...base,
-                kind: "refund-proposed",
-                milestoneId: asBig(args.milestoneId),
-              },
-            ];
-          case "MilestoneRefunded":
-            return [
-              {
-                ...base,
-                kind: "refunded",
-                milestoneId: asBig(args.milestoneId),
-                amount: asBig(args.amount),
-              },
-            ];
-          case "EscrowCompleted":
-            return [{ ...base, kind: "completed" }];
-          case "EscrowCancelled":
-            return [{ ...base, kind: "cancelled" }];
-          default:
-            return [];
-        }
-      });
-    },
-  });
-}
 
 type SubmissionNotes = Record<string, string>;
 
@@ -259,15 +116,6 @@ const milestoneTone: Record<number, string> = {
   3: "border-emerald-300/25 bg-emerald-300/10 text-emerald-200",
   4: "border-rose-300/25 bg-rose-300/10 text-rose-200",
 };
-
-function timeAgo(seconds: bigint) {
-  if (!seconds) return "";
-  const diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(seconds));
-  if (diff < 60) return "just now";
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86_400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86_400)}d ago`;
-}
 
 const activityCopy: Record<TimelineKind, string> = {
   funded: "Escrow funded by the client",
@@ -418,7 +266,7 @@ export function FreelancerDashboard({
   if (!account.isConnected) {
     return (
       <div className="surface-card rounded-2xl px-6 py-14 text-center">
-        <span className="inline-flex items-center gap-2 rounded-full border border-tf-ink/30 bg-tf-ink/10 px-4 py-1.5 text-sm font-semibold text-tf-ink">
+        <span className="inline-flex items-center gap-2 rounded-full border border-tf-ink/30 bg-tf-ink/10 px-4 py-1.5 text-base font-semibold text-tf-ink">
           <Laptop aria-hidden="true" className="size-4" />
           Freelancer · connect to continue
         </span>
@@ -459,9 +307,9 @@ export function FreelancerDashboard({
         role="alert"
       >
         <p>Could not load escrow records from the configured contract.</p>
-        {error instanceof Error && <p className="mt-2 text-sm">{error.message}</p>}
+        {error instanceof Error && <p className="mt-2 text-base">{error.message}</p>}
         <button
-          className="mt-4 h-11 rounded-lg border border-tf-ink/20 px-4 text-sm font-semibold hover:bg-tf-ink/[0.06]"
+          className="mt-4 h-11 rounded-lg border border-tf-ink/20 px-4 text-base font-semibold hover:bg-tf-ink/[0.06]"
           onClick={() => void refetch()}
           type="button"
         >
@@ -523,37 +371,26 @@ export function FreelancerDashboard({
       >
         <div className="surface-card flex flex-col gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="min-w-0">
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-muted">
+            <p className="text-base font-semibold uppercase tracking-[0.18em] text-tf-muted">
               Viewing as
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-2 rounded-full border border-tf-accent/40 bg-tf-accent/15 px-3.5 py-1.5 text-sm font-semibold text-tf-accent-soft">
+              <span className="inline-flex items-center gap-2 rounded-full border border-tf-accent/40 bg-tf-accent/15 px-3.5 py-1.5 text-base font-semibold text-tf-accent-soft">
                 <Laptop aria-hidden="true" className="size-4" />
                 Freelancer
               </span>
-              <span className="break-all font-mono text-sm text-tf-ink/85">
+              <span className="break-all font-mono text-base text-tf-ink/85">
                 {account.address}
               </span>
             </div>
           </div>
-          <button
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] px-4 text-sm font-semibold text-tf-ink transition hover:border-tf-ink/40 hover:bg-tf-ink/10"
-            onClick={() => {
-              setTrustflowRole(undefined);
-              router.push("/#roles");
-            }}
-            type="button"
-          >
-            <Repeat aria-hidden="true" className="size-4" />
-            Switch role
-          </button>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           {stats.map(({ label, value, hint, icon: Icon }) => (
             <div className="surface-card rounded-2xl p-5" key={label}>
               <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-medium text-tf-ink/80">{label}</p>
+                <p className="text-base font-medium text-tf-ink/80">{label}</p>
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-tf-accent/15 text-tf-accent-soft">
                   <Icon aria-hidden="true" className="size-4" />
                 </span>
@@ -561,7 +398,7 @@ export function FreelancerDashboard({
               <p className="mt-4 break-words text-2xl font-semibold tracking-tight text-tf-ink">
                 {value}
               </p>
-              <p className="mt-1 text-xs text-tf-muted">{hint}</p>
+              <p className="mt-1 text-sm text-tf-muted">{hint}</p>
             </div>
           ))}
         </div>
@@ -571,7 +408,7 @@ export function FreelancerDashboard({
       {section === "projects" && (
       <section id="projects">
         <div className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
             My projects
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink">
@@ -595,8 +432,8 @@ export function FreelancerDashboard({
           </div>
         ) : (
           <div className="surface-card overflow-x-auto rounded-2xl">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="text-xs font-semibold uppercase tracking-[0.12em] text-tf-muted">
+            <table className="w-full min-w-[760px] text-left text-base">
+              <thead className="text-sm font-semibold uppercase tracking-[0.12em] text-tf-muted">
                 <tr className="border-b border-tf-ink/10">
                   <th className="px-5 py-4">Project</th>
                   <th className="px-5 py-4">Client</th>
@@ -614,11 +451,11 @@ export function FreelancerDashboard({
                   >
                     <td className="px-5 py-4">
                       <p className="font-semibold text-tf-ink">{titleFor(escrow)}</p>
-                      <p className="mt-0.5 font-mono text-xs text-tf-muted">
+                      <p className="mt-0.5 font-mono text-sm text-tf-muted">
                         Escrow #{escrow.id.toString()}
                       </p>
                     </td>
-                    <td className="px-5 py-4 font-mono text-xs text-tf-ink/80">
+                    <td className="px-5 py-4 font-mono text-sm text-tf-ink/80">
                       {shortenAddress(escrow.client)}
                     </td>
                     <td className="px-5 py-4 text-tf-ink/85">
@@ -629,7 +466,7 @@ export function FreelancerDashboard({
                     </td>
                     <td className="px-5 py-4">
                       <span
-                        className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${
+                        className={`inline-flex rounded-full border px-3 py-1 text-sm font-semibold ${
                           escrowTone[escrow.status] ?? escrowTone[0]
                         }`}
                       >
@@ -638,7 +475,7 @@ export function FreelancerDashboard({
                     </td>
                     <td className="px-5 py-4 text-right">
                       <Link
-                        className="inline-flex items-center gap-1 text-sm font-semibold text-tf-accent-soft transition hover:text-tf-ink"
+                        className="inline-flex items-center gap-1 text-base font-semibold text-tf-accent-soft transition hover:text-tf-ink"
                         href={`/escrow/${escrow.id.toString()}`}
                       >
                         View
@@ -657,7 +494,7 @@ export function FreelancerDashboard({
       {section === "active" && (
       <section id="active">
         <div className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
             Active escrows
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink">
@@ -693,50 +530,50 @@ export function FreelancerDashboard({
                 >
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <p className="font-mono text-xs text-tf-muted">
+                      <p className="font-mono text-sm text-tf-muted">
                         Escrow #{escrow.id.toString()}
                       </p>
                       <h3 className="mt-1 truncate text-lg font-semibold text-tf-ink">
                         {titleFor(escrow)}
                       </h3>
-                      <p className="mt-1 break-all font-mono text-xs text-tf-muted">
+                      <p className="mt-1 break-all font-mono text-sm text-tf-muted">
                         Client {shortenAddress(escrow.client)}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-1 text-xs font-semibold text-emerald-200">
+                    <span className="shrink-0 rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-1 text-sm font-semibold text-emerald-200">
                       {getEscrowStatus(escrow.status)}
                     </span>
                   </div>
 
                   <dl className="grid grid-cols-3 gap-3 rounded-xl border border-tf-ink/10 bg-tf-ink/[0.03] p-4">
                     <div>
-                      <dt className="text-[11px] uppercase tracking-[0.1em] text-tf-muted">
+                      <dt className="text-sm uppercase tracking-[0.1em] text-tf-muted">
                         Total
                       </dt>
-                      <dd className="mt-1 text-sm font-semibold text-tf-ink">
+                      <dd className="mt-1 text-base font-semibold text-tf-ink">
                         {money(escrow.totalAmount)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] uppercase tracking-[0.1em] text-tf-muted">
+                      <dt className="text-sm uppercase tracking-[0.1em] text-tf-muted">
                         Received
                       </dt>
-                      <dd className="mt-1 text-sm font-semibold text-emerald-200">
+                      <dd className="mt-1 text-base font-semibold text-emerald-200">
                         {money(escrow.releasedAmount)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] uppercase tracking-[0.1em] text-tf-muted">
+                      <dt className="text-sm uppercase tracking-[0.1em] text-tf-muted">
                         Remaining
                       </dt>
-                      <dd className="mt-1 text-sm font-semibold text-tf-ink">
+                      <dd className="mt-1 text-base font-semibold text-tf-ink">
                         {money(remaining)}
                       </dd>
                     </div>
                   </dl>
 
                   <div>
-                    <div className="flex items-center justify-between text-xs text-tf-muted">
+                    <div className="flex items-center justify-between text-sm text-tf-muted">
                       <span>
                         {paid} / {milestones.length} milestones paid
                       </span>
@@ -751,7 +588,7 @@ export function FreelancerDashboard({
                   </div>
 
                   <Link
-                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] px-4 text-sm font-semibold text-tf-ink transition hover:border-tf-accent/50 hover:bg-tf-accent/10"
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] px-4 text-base font-semibold text-tf-ink transition hover:border-tf-accent/50 hover:bg-tf-accent/10"
                     href={`/escrow/${escrow.id.toString()}`}
                   >
                     View details
@@ -768,7 +605,7 @@ export function FreelancerDashboard({
       {section === "submit" && (
       <section id="submit">
         <div className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
             Submit milestone
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink">
@@ -799,7 +636,7 @@ export function FreelancerDashboard({
       {section === "payments" && (
       <section id="pending">
         <div className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
             Pending payments
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink">
@@ -835,26 +672,26 @@ export function FreelancerDashboard({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold text-tf-ink">{titleFor(escrow)}</p>
-                      <span className="font-mono text-xs text-tf-muted">
+                      <span className="font-mono text-sm text-tf-muted">
                         Escrow #{escrow.id.toString()} · Milestone {milestone.index + 1}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-tf-muted">
+                    <p className="mt-1 text-sm text-tf-muted">
                       Deadline {formatDeadline(milestone.deadline)} · {nextStep}
                     </p>
                     {note && (
-                      <p className="mt-2 rounded-lg border border-tf-ink/10 bg-tf-ink/[0.03] px-3 py-2 text-xs leading-5 text-tf-ink/75">
+                      <p className="mt-2 rounded-lg border border-tf-ink/10 bg-tf-ink/[0.03] px-3 py-2 text-sm leading-5 text-tf-ink/75">
                         Your note: {note}
                       </p>
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-3 sm:text-right">
                     <div>
-                      <p className="text-sm font-semibold text-tf-ink">
+                      <p className="text-base font-semibold text-tf-ink">
                         {money(milestone.amount)}
                       </p>
                       <span
-                        className={`mt-1 inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        className={`mt-1 inline-flex rounded-full border px-2.5 py-0.5 text-sm font-semibold ${
                           milestoneTone[milestone.status] ?? milestoneTone[0]
                         }`}
                       >
@@ -880,7 +717,7 @@ export function FreelancerDashboard({
       {section === "history" && (
       <section id="history">
         <div className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
             Payment history
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink">
@@ -894,7 +731,7 @@ export function FreelancerDashboard({
 
         {historyUnavailable ? (
           <div
-            className="surface-card rounded-2xl p-5 text-sm leading-6 text-tf-muted"
+            className="surface-card rounded-2xl p-5 text-base leading-6 text-tf-muted"
             role="alert"
           >
             The configured RPC did not return the contract&apos;s event history, so
@@ -914,8 +751,8 @@ export function FreelancerDashboard({
           </div>
         ) : (
           <div className="surface-card overflow-x-auto rounded-2xl">
-            <table className="w-full min-w-[820px] text-left text-sm">
-              <thead className="text-xs font-semibold uppercase tracking-[0.12em] text-tf-muted">
+            <table className="w-full min-w-[820px] text-left text-base">
+              <thead className="text-sm font-semibold uppercase tracking-[0.12em] text-tf-muted">
                 <tr className="border-b border-tf-ink/10">
                   <th className="px-5 py-4">Escrow</th>
                   <th className="px-5 py-4">Project</th>
@@ -935,7 +772,7 @@ export function FreelancerDashboard({
                       className="border-b border-tf-ink/[0.06] last:border-0"
                       key={event.id}
                     >
-                      <td className="px-5 py-4 font-mono text-xs text-tf-ink/80">
+                      <td className="px-5 py-4 font-mono text-sm text-tf-ink/80">
                         #{event.escrowId.toString()}
                       </td>
                       <td className="px-5 py-4 text-tf-ink">
@@ -949,12 +786,12 @@ export function FreelancerDashboard({
                       <td className="px-5 py-4 font-semibold text-emerald-200">
                         {event.amount !== undefined ? money(event.amount) : "—"}
                       </td>
-                      <td className="px-5 py-4 text-xs text-tf-muted">
+                      <td className="px-5 py-4 text-sm text-tf-muted">
                         {formatDeadline(event.timestamp)}
                       </td>
                       <td className="px-5 py-4">
                         <a
-                          className="inline-flex items-center gap-1 font-mono text-xs text-tf-accent-soft hover:text-tf-ink"
+                          className="inline-flex items-center gap-1 font-mono text-sm text-tf-accent-soft hover:text-tf-ink"
                           href={getTransactionExplorerUrl(event.txHash)}
                           rel="noreferrer"
                           target="_blank"
@@ -976,7 +813,7 @@ export function FreelancerDashboard({
       {!section && (
       <section id="activity">
         <div className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
             Recent activity
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink">
@@ -1022,13 +859,13 @@ export function FreelancerDashboard({
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-tf-ink">
+                  <p className="text-base font-medium text-tf-ink">
                     {activityCopy[event.kind]}
                     {event.milestoneId !== undefined
                       ? ` · milestone ${Number(event.milestoneId) + 1}`
                       : ""}
                   </p>
-                  <p className="mt-0.5 text-xs text-tf-muted">
+                  <p className="mt-0.5 text-sm text-tf-muted">
                     Escrow #{event.escrowId.toString()} · {timeAgo(event.timestamp)}
                   </p>
                 </div>
@@ -1051,7 +888,7 @@ export function FreelancerDashboard({
       {section === "settings" && (
       <section id="settings">
         <div className="mb-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
+          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-tf-accent-soft">
             Settings
           </p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink">
@@ -1061,46 +898,35 @@ export function FreelancerDashboard({
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="surface-card rounded-2xl p-5 sm:p-6">
-            <div className="flex items-center gap-2 text-sm font-semibold text-tf-ink">
+            <div className="flex items-center gap-2 text-base font-semibold text-tf-ink">
               <Wallet aria-hidden="true" className="size-4 text-tf-accent-soft" />
               Connected wallet
             </div>
-            <p className="mt-3 break-all font-mono text-xs text-tf-ink/80">
+            <p className="mt-3 break-all font-mono text-sm text-tf-ink/80">
               {account.address}
             </p>
-            <p className="mt-2 text-sm text-tf-muted">
+            <p className="mt-2 text-base text-tf-muted">
               Network: {account.chain?.name ?? "Not connected"} · payout token:{" "}
               {paymentToken.symbol ?? "—"}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <WalletConnection />
             </div>
-            <button
-              className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl border border-tf-ink/15 px-4 text-sm font-semibold text-tf-ink transition hover:bg-tf-ink/[0.06]"
-              onClick={() => {
-                setTrustflowRole(undefined);
-                router.push("/#roles");
-              }}
-              type="button"
-            >
-              <Repeat aria-hidden="true" className="size-4" />
-              Change role
-            </button>
           </div>
 
           <div className="surface-card rounded-2xl p-5 sm:p-6">
-            <div className="flex items-center gap-2 text-sm font-semibold text-tf-ink">
+            <div className="flex items-center gap-2 text-base font-semibold text-tf-ink">
               <ShieldCheck aria-hidden="true" className="size-4 text-tf-accent-soft" />
               Contract
             </div>
-            <p className="mt-3 break-all font-mono text-xs text-tf-ink/80">
+            <p className="mt-3 break-all font-mono text-sm text-tf-ink/80">
               {trustflowContractAddress}
             </p>
-            <p className="mt-2 text-sm text-tf-muted">
+            <p className="mt-2 text-base text-tf-muted">
               {trustflowChain.name} · chain {trustflowChain.id}
             </p>
             <a
-              className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-tf-accent-soft hover:text-tf-ink"
+              className="mt-4 inline-flex items-center gap-1 text-base font-semibold text-tf-accent-soft hover:text-tf-ink"
               href={`${trustflowChain.blockExplorers.default.url}/address/${trustflowContractAddress}`}
               rel="noreferrer"
               target="_blank"
@@ -1111,7 +937,7 @@ export function FreelancerDashboard({
           </div>
         </div>
 
-        <p className="mt-6 max-w-3xl text-sm leading-6 text-tf-muted/80">
+        <p className="mt-6 max-w-3xl text-base leading-6 text-tf-muted/80">
           Testnet preview. This dashboard scans escrow IDs sequentially from the
           contract, and on-chain permissions still come from the escrow record —
           never from the role you picked.
@@ -1205,7 +1031,7 @@ function SubmitMilestonePanel({
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-tf-ink/85">
+              <span className="mb-2 block text-base font-semibold text-tf-ink/85">
                 Escrow
               </span>
               <select
@@ -1229,7 +1055,7 @@ function SubmitMilestonePanel({
             </label>
 
             <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-tf-ink/85">
+              <span className="mb-2 block text-base font-semibold text-tf-ink/85">
                 Milestone
               </span>
               <select
@@ -1260,14 +1086,14 @@ function SubmitMilestonePanel({
           </div>
 
           {escrow && eligible.length === 0 && (
-            <p className="text-sm leading-6 text-amber-200/90">
+            <p className="text-base leading-6 text-amber-200/90">
               Every milestone here is already submitted, paid, in refund, or past
               its on-chain deadline.
             </p>
           )}
 
           <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-tf-ink/85">
+            <span className="mb-2 block text-base font-semibold text-tf-ink/85">
               Deliverable URL or reference
             </span>
             <input
@@ -1280,13 +1106,13 @@ function SubmitMilestonePanel({
               type="text"
               value={reference}
             />
-            <span className="mt-2 block text-xs leading-5 text-tf-muted">
+            <span className="mt-2 block text-sm leading-5 text-tf-muted">
               Only <code>keccak256</code> of this string is stored on-chain.
             </span>
           </label>
 
           <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-tf-ink/85">
+            <span className="mb-2 block text-base font-semibold text-tf-ink/85">
               What you delivered{" "}
               <span className="font-normal text-tf-muted">
                 (optional, kept in this browser)
@@ -1304,7 +1130,7 @@ function SubmitMilestonePanel({
           </label>
 
           {reviewing && escrow && milestone && (
-            <dl className="space-y-2 rounded-xl border border-tf-accent/30 bg-tf-accent/[0.07] p-4 text-sm">
+            <dl className="space-y-2 rounded-xl border border-tf-accent/30 bg-tf-accent/[0.07] p-4 text-base">
               <div className="flex justify-between gap-4">
                 <dt className="text-tf-muted">Escrow</dt>
                 <dd className="text-right font-medium text-tf-ink">
@@ -1331,7 +1157,7 @@ function SubmitMilestonePanel({
               </div>
               <div className="flex justify-between gap-4">
                 <dt className="text-tf-muted">Reference hash</dt>
-                <dd className="break-all text-right font-mono text-xs text-tf-ink/85">
+                <dd className="break-all text-right font-mono text-sm text-tf-ink/85">
                   {shortenHash(keccak256(toBytes(reference.trim())))}
                 </dd>
               </div>
@@ -1339,7 +1165,7 @@ function SubmitMilestonePanel({
           )}
 
           {localError && (
-            <p className="text-sm text-rose-200" role="alert">
+            <p className="text-base text-rose-200" role="alert">
               {localError}
             </p>
           )}
@@ -1365,7 +1191,7 @@ function SubmitMilestonePanel({
                       : "Submit on-chain"}
                 </button>
                 <button
-                  className="inline-flex h-11 items-center rounded-xl border border-tf-ink/15 px-4 text-sm font-semibold text-tf-ink transition hover:bg-tf-ink/[0.06]"
+                  className="inline-flex h-11 items-center rounded-xl border border-tf-ink/15 px-4 text-base font-semibold text-tf-ink transition hover:bg-tf-ink/[0.06]"
                   onClick={() => setReviewing(false)}
                   type="button"
                 >
@@ -1386,7 +1212,7 @@ function SubmitMilestonePanel({
               </button>
             )}
             {decimals === undefined && (
-              <span className="text-xs text-tf-muted">
+              <span className="text-sm text-tf-muted">
                 Waiting for token decimals…
               </span>
             )}

@@ -3,18 +3,22 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowLeftRight,
   ArrowUpRight,
-  ShieldCheck,
-  Home,
-  LayoutDashboard,
-  Menu,
-  Plus,
-  X,
   Briefcase,
+  CheckCheck,
+  Clock,
   FileUp,
   History,
-  Clock,
+  Home,
+  LayoutDashboard,
+  LifeBuoy,
+  Menu,
+  Plus,
+  RotateCcw,
   Settings,
+  ShieldCheck,
+  X,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
@@ -26,22 +30,59 @@ type NavItem = {
   label: string;
   href: string;
   icon: typeof LayoutDashboard;
+  /** Only highlight on the exact URL, not its child routes. */
+  exact?: boolean;
 };
 
-const clientNavigation: NavItem[] = [
-  { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Escrow projects", href: "/dashboard#projects", icon: ArrowUpRight },
+type NavGroup = {
+  label: string;
+  items: NavItem[];
+};
+
+const clientNavigation: NavGroup[] = [
+  {
+    label: "Workspace",
+    items: [
+      { label: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
+      { label: "Escrow Projects", href: "/dashboard/projects", icon: Briefcase },
+    ],
+  },
+  {
+    label: "Manage",
+    items: [
+      { label: "Pending Approvals", href: "/dashboard/approvals", icon: CheckCheck },
+      { label: "Transactions", href: "/dashboard/transactions", icon: ArrowLeftRight },
+      { label: "Refund History", href: "/dashboard/refunds", icon: RotateCcw },
+    ],
+  },
+  {
+    label: "Preferences",
+    items: [
+      { label: "Settings", href: "/dashboard/settings", icon: Settings },
+      { label: "Help & Support", href: "/dashboard/help", icon: LifeBuoy },
+    ],
+  },
 ];
 
-const freelancerNavigation: NavItem[] = [
-  { label: "Overview", href: "/freelancer", icon: LayoutDashboard },
-  { label: "My Projects", href: "/freelancer/projects", icon: Briefcase },
-  { label: "Active Escrows", href: "/freelancer/active", icon: ArrowUpRight },
-  { label: "Submit Milestone", href: "/freelancer/submit", icon: FileUp },
-  { label: "Pending Payments", href: "/freelancer/payments", icon: Clock },
-  { label: "Payment History", href: "/freelancer/history", icon: History },
-  { label: "Settings", href: "/freelancer/settings", icon: Settings },
+const freelancerNavigation: NavGroup[] = [
+  {
+    label: "Workspace",
+    items: [
+      { label: "Overview", href: "/freelancer", icon: LayoutDashboard, exact: true },
+      { label: "My Projects", href: "/freelancer/projects", icon: Briefcase },
+      { label: "Active Escrows", href: "/freelancer/active", icon: ArrowUpRight },
+      { label: "Submit Milestone", href: "/freelancer/submit", icon: FileUp },
+      { label: "Pending Payments", href: "/freelancer/payments", icon: Clock },
+      { label: "Payment History", href: "/freelancer/history", icon: History },
+      { label: "Settings", href: "/freelancer/settings", icon: Settings },
+    ],
+  },
 ];
+
+const navigationByVariant = {
+  client: clientNavigation,
+  freelancer: freelancerNavigation,
+} as const;
 
 type DashboardShellProps = {
   title: string;
@@ -54,52 +95,63 @@ type DashboardShellProps = {
 function NavigationLinks({
   pathname,
   onNavigate,
-  items,
+  groups,
 }: {
   pathname: string;
   onNavigate?: () => void;
-  items: NavItem[];
+  groups: readonly NavGroup[];
 }) {
   return (
     <>
-      {items.map(({ label, href, icon: Icon }) => {
-        const isActive = pathname === href;
-        return (
-          <Link
-            aria-current={isActive ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-base transition ${
-              isActive
-                ? "bg-tf-accent/15 font-semibold text-tf-ink"
-                : "text-tf-muted hover:bg-tf-ink/[0.06] hover:text-tf-ink"
-            }`}
-            href={href}
-            key={label}
-            onClick={onNavigate}
-          >
-            <Icon aria-hidden="true" className="size-5" />
-            {label}
-          </Link>
-        );
-      })}
+      {groups.map((group) => (
+        <div className="mb-6 last:mb-0" key={group.label}>
+          <p className="mb-2 px-3.5 text-sm font-semibold uppercase tracking-[0.18em] text-tf-muted">
+            {group.label}
+          </p>
+          <nav aria-label={`${group.label} navigation`} className="grid gap-1">
+            {group.items.map(({ label, href, icon: Icon, exact }) => {
+              const isActive = exact
+                ? pathname === href
+                : pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-base transition ${
+                    isActive
+                      ? "bg-tf-accent/15 font-semibold text-tf-ink"
+                      : "text-tf-muted hover:bg-tf-ink/[0.06] hover:text-tf-ink"
+                  }`}
+                  href={href}
+                  key={label}
+                  onClick={onNavigate}
+                >
+                  <Icon aria-hidden="true" className="size-5" />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+      ))}
     </>
   );
 }
 
 function ActiveNavigationLinks({
   onNavigate,
-  items,
+  groups,
 }: {
   onNavigate?: () => void;
-  items: NavItem[];
+  groups: readonly NavGroup[];
 }) {
   const pathname = usePathname();
   return (
-    <NavigationLinks items={items} onNavigate={onNavigate} pathname={pathname} />
+    <NavigationLinks groups={groups} onNavigate={onNavigate} pathname={pathname} />
   );
 }
 
 function SidebarContent({ variant }: { variant: "client" | "freelancer" }) {
-  const items = variant === "freelancer" ? freelancerNavigation : clientNavigation;
+  const groups = navigationByVariant[variant];
   const account = useAccount();
   return (
     <>
@@ -119,21 +171,16 @@ function SidebarContent({ variant }: { variant: "client" | "freelancer" }) {
       </div>
       <div className="mx-4 border-t border-tf-ink/10" />
       <div className="px-4 pt-6">
-        <p className="mb-3 px-3.5 text-[13px] font-semibold uppercase tracking-[0.18em] text-tf-muted">
-          Workspace
-        </p>
-        <nav aria-label="Workspace navigation" className="grid gap-1">
-          <Suspense fallback={<NavigationLinks items={items} pathname="" />}>
-            <ActiveNavigationLinks items={items} />
-          </Suspense>
-        </nav>
+        <Suspense fallback={<NavigationLinks groups={groups} pathname="" />}>
+          <ActiveNavigationLinks groups={groups} />
+        </Suspense>
         {variant === "client" && (
           <Link
-            className="mt-7 flex items-center justify-center gap-2 rounded-xl bg-tf-accent px-3 py-3.5 text-base font-bold text-white shadow-lg shadow-tf-accent/20 transition hover:bg-tf-accent-soft"
+            className="mt-2 flex items-center justify-center gap-2 rounded-xl bg-tf-accent px-3 py-3.5 text-base font-bold text-white shadow-lg shadow-tf-accent/20 transition hover:bg-tf-accent-soft"
             href="/create-escrow"
           >
             <Plus aria-hidden="true" className="size-5" />
-            Create escrow
+            Create Escrow
           </Link>
         )}
       </div>
@@ -149,7 +196,7 @@ function SidebarContent({ variant }: { variant: "client" | "freelancer" }) {
             Arbitrum Sepolia only. Never use real funds.
           </p>
           {variant === "freelancer" && account.address && (
-            <p className="mt-3 break-all border-t border-tf-ink/10 pt-3 font-mono text-[11px] text-tf-muted">
+            <p className="mt-3 break-all border-t border-tf-ink/10 pt-3 font-mono text-sm text-tf-muted">
               {account.address}
             </p>
           )}
@@ -166,8 +213,7 @@ export function DashboardShell({
   variant = "client",
 }: DashboardShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const items =
-    variant === "freelancer" ? freelancerNavigation : clientNavigation;
+  const groups = navigationByVariant[variant];
 
   return (
     <div className="workspace min-h-screen">
@@ -221,26 +267,22 @@ export function DashboardShell({
                 exit={{ opacity: 0, height: 0 }}
                 initial={{ opacity: 0, height: 0 }}
               >
-                <div className="grid gap-1">
-                  <Suspense
-                    fallback={<NavigationLinks items={items} pathname="" />}
+                <Suspense fallback={<NavigationLinks groups={groups} pathname="" />}>
+                  <ActiveNavigationLinks
+                    groups={groups}
+                    onNavigate={() => setMenuOpen(false)}
+                  />
+                </Suspense>
+                {variant === "client" && (
+                  <Link
+                    className="mt-2 flex items-center justify-center gap-2 rounded-xl bg-tf-accent px-3.5 py-3 text-base font-bold text-white"
+                    href="/create-escrow"
+                    onClick={() => setMenuOpen(false)}
                   >
-                    <ActiveNavigationLinks
-                      items={items}
-                      onNavigate={() => setMenuOpen(false)}
-                    />
-                  </Suspense>
-                  {variant === "client" && (
-                    <Link
-                      className="mt-2 flex items-center gap-3 rounded-xl bg-tf-accent px-3.5 py-3 text-base font-bold text-white"
-                      href="/create-escrow"
-                      onClick={() => setMenuOpen(false)}
-                    >
-                      <Plus aria-hidden="true" className="size-5" />
-                      Create escrow
-                    </Link>
-                  )}
-                </div>
+                    <Plus aria-hidden="true" className="size-5" />
+                    Create Escrow
+                  </Link>
+                )}
               </motion.nav>
             )}
           </AnimatePresence>

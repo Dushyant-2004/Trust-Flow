@@ -39,6 +39,8 @@ Key constraints to keep in mind:
 - The payment token is **immutable per deployment**. Users never choose a token.
 - The app reads escrows by sequentially scanning IDs from `nextEscrowId`; there
   is no indexer or pagination. Keep that limitation in mind before "optimizing".
+- Escrow event history is requested in 90k-block windows from the deployment
+  block, because public Arbitrum Sepolia RPCs cap `eth_getLogs` at 100k blocks.
 - Refund flows are exposed in the escrow detail UI: propose, confirm, cancel,
   and clear an expired proposal.
 
@@ -96,7 +98,7 @@ src/
     layout.tsx                 Root layout, fonts, global dark theme
     providers.tsx              "use client" Wagmi + React Query providers
     page.tsx                   Landing route
-    dashboard/page.tsx         On-chain client dashboard route
+    dashboard/[[...section]]/page.tsx  Client workspace routes (overview, projects, approvals, transactions, refunds, settings, help)
     freelancer/[[...section]]/page.tsx  Freelancer workspace routes
     create-escrow/page.tsx     Create route
     escrow/[id]/page.tsx       Detail route (async params, Suspense fallback)
