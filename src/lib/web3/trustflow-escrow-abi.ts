@@ -56,6 +56,16 @@ export const trustflowEscrowAbi = [
   },
   {
     type: "function",
+    name: "reclaimMilestone",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "escrowId", type: "uint256" },
+      { name: "milestoneId", type: "uint256" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
     name: "proposeRefund",
     stateMutability: "nonpayable",
     inputs: [

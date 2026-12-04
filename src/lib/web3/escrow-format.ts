@@ -1,4 +1,4 @@
-import { formatUnits, type Hex } from "viem";
+import { formatUnits, zeroHash, type Hex } from "viem";
 
 export const REFUND_PROPOSAL_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
 
@@ -10,6 +10,13 @@ const milestoneStatuses = [
   "Paid",
   "Refunded",
 ] as const;
+
+/** Seconds since the epoch, from chain data (`block.timestamp`) when available. */
+export type ChainTime = bigint | number | undefined;
+
+function toSeconds(value: bigint | number) {
+  return typeof value === "bigint" ? value : BigInt(Math.trunc(value));
+}
 
 export function getEscrowStatus(status: number) {
   return escrowStatuses[status] ?? "Unknown";
@@ -35,7 +42,54 @@ export function formatDeadline(timestamp: bigint) {
   return `${date.toISOString().replace("T", " ").slice(0, 16)} UTC`;
 }
 
-export function isRefundProposalExpired(proposedAt: bigint) {
-  const now = Math.floor(Date.now() / 1000);
-  return now >= Number(proposedAt) + REFUND_PROPOSAL_TIMEOUT_SECONDS;
+/**
+ * Mirrors `fundEscrow`: `block.timestamp > firstDeadline` reverts with
+ * `DeadlinePassed`, so funding is still allowed at the exact deadline.
+ */
+export function isFundingClosed(
+  firstDeadline: bigint | number | undefined,
+  chainNow: ChainTime,
+) {
+  if (firstDeadline === undefined || chainNow === undefined) return false;
+  return toSeconds(chainNow) > toSeconds(firstDeadline);
+}
+
+/**
+ * Mirrors `reclaimMilestone`: the client may reclaim a pending milestone only
+ * once `block.timestamp > deadline` (strictly after, not at, the deadline).
+ */
+export function isMilestoneReclaimable(
+  deadline: bigint | number | undefined,
+  chainNow: ChainTime,
+) {
+  if (deadline === undefined || chainNow === undefined) return false;
+  return toSeconds(chainNow) > toSeconds(deadline);
+}
+
+/**
+ * Mirrors `expireRefundProposal`, which reverts while
+ * `block.timestamp < refundProposedAt + REFUND_PROPOSAL_TIMEOUT`. Chain time is
+ * required; without it the proposal is treated as not expired so the UI never
+ * offers an expiry the contract would reject.
+ */
+export function isRefundProposalExpired(proposedAt: bigint, chainNow: ChainTime) {
+  if (chainNow === undefined) return false;
+  return (
+    toSeconds(chainNow) >=
+    proposedAt + BigInt(REFUND_PROPOSAL_TIMEOUT_SECONDS)
+  );
+}
+
+/**
+ * `MilestoneRefunded` is emitted by both `confirmRefund` (mutual refund with a
+ * non-zero reason) and `reclaimMilestone` (deadline reclaim, zero reason).
+ */
+export function classifyRefundEvent(
+  reasonRef: Hex | undefined,
+): "refunded" | "reclaimed" | "unknown" {
+  if (!reasonRef) return "unknown";
+
+  return reasonRef.toLowerCase() !== zeroHash
+    ? "refunded"
+    : "reclaimed";
 }

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:metadata": "node --experimental-strip-types --test scripts/test-refund-metadata.mjs"
+    "test:metadata": "node --experimental-strip-types --test scripts/test-refund-metadata.mjs",
+    "test:predicates": "node --experimental-strip-types --test scripts/test-escrow-predicates.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

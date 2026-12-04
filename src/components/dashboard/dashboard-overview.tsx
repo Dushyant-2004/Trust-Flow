@@ -50,6 +50,7 @@ import {
 } from "@/lib/web3/trustflow-contract-config";
 import {
   timeAgo,
+  timelineErrorMessage,
   useEscrowTimeline,
   type TimelineEvent,
   type TimelineKind,
@@ -84,9 +85,11 @@ const activityCopy: Record<TimelineKind, string> = {
   "refund-proposed": "Refund proposed on a milestone",
   "refund-cancelled": "Refund proposal cancelled",
   "refund-expired": "Refund proposal expired",
-  refunded: "Milestone refunded to you",
+  refunded: "Mutual refund returned to you",
+  reclaimed: "Deadline reclaim returned to you",
   completed: "Escrow completed",
   cancelled: "Escrow cancelled",
+  unknown: "Unrecognized escrow activity",
 };
 
 type AttentionKind = "approval" | "refund" | "overdue";
@@ -267,7 +270,10 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
   );
 
   const refundRows = useMemo(
-    () => events.filter((event) => event.kind === "refunded"),
+    () =>
+      events.filter(
+        (event) => event.kind === "refunded" || event.kind === "reclaimed",
+      ),
     [events],
   );
 
@@ -279,7 +285,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
   if (trustflowContractError || !trustflowContractAddress) {
     return (
       <div
-        className="rounded-2xl border border-tf-ink/20 bg-tf-ink/[0.04] p-5 text-base leading-7 text-tf-ink"
+        className="rounded-2xl border border-tf-ink/20 bg-tf-ink/4 p-5 text-base leading-7 text-tf-ink"
         role="alert"
       >
         {trustflowContractError ??
@@ -343,7 +349,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
   if (isError || paymentToken.isError) {
     return (
       <div
-        className="rounded-2xl border border-tf-ink/20 bg-tf-ink/[0.04] p-5 text-base text-tf-ink"
+        className="rounded-2xl border border-tf-ink/20 bg-tf-ink/4 p-5 text-base text-tf-ink"
         role="alert"
       >
         <p>
@@ -354,7 +360,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
           <p className="mt-2 text-base">{error.message}</p>
         )}
         <button
-          className="mt-4 h-11 rounded-lg border border-tf-ink/20 px-4 text-base font-semibold hover:bg-tf-ink/[0.06]"
+          className="mt-4 h-11 rounded-lg border border-tf-ink/20 px-4 text-base font-semibold hover:bg-tf-ink/6"
           onClick={() => void refetch()}
           type="button"
         >
@@ -426,7 +432,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                     <Icon aria-hidden="true" className="size-4" />
                   </span>
                 </div>
-                <p className="mt-4 break-words text-2xl font-semibold tracking-tight text-tf-ink">
+                <p className="mt-4 wrap-break-word text-2xl font-semibold tracking-tight text-tf-ink">
                   {value}
                 </p>
                 <p className="mt-1 text-sm text-tf-muted">{hint}</p>
@@ -499,7 +505,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                       </div>
                     </div>
                     <Link
-                      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] px-4 text-base font-semibold text-tf-ink transition hover:border-tf-accent/50 hover:bg-tf-accent/10"
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/5 px-4 text-base font-semibold text-tf-ink transition hover:border-tf-accent/50 hover:bg-tf-accent/10"
                       href={`/escrow/${escrow.id.toString()}`}
                     >
                       Review escrow
@@ -532,9 +538,10 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
               className="surface-card rounded-2xl p-5 text-base leading-6 text-tf-muted"
               role="alert"
             >
-              The configured RPC did not return the contract&apos;s event history.
-              Escrow balances and milestone states above are still read from
-              contract state.
+              {timelineErrorMessage(
+                timeline.error,
+                "The configured RPC did not return the contract's event history. Escrow balances and milestone states above are still read from contract state.",
+              )}
             </div>
           ) : events.length === 0 ? (
             <div className="surface-card rounded-2xl px-6 py-12 text-center">
@@ -615,7 +622,10 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
               className="surface-card rounded-2xl p-5 text-base leading-6 text-tf-muted"
               role="alert"
             >
-              Transaction history is unavailable from the configured RPC.
+              {timelineErrorMessage(
+                timeline.error,
+                "Transaction history is unavailable from the configured RPC.",
+              )}
             </div>
           ) : events.length === 0 ? (
             <div className="surface-card rounded-2xl px-6 py-12 text-center">
@@ -630,7 +640,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
             </div>
           ) : (
             <div className="surface-card overflow-x-auto rounded-2xl">
-              <table className="w-full min-w-[720px] text-left text-base">
+              <table className="w-full min-w-180 text-left text-base">
                 <thead className="text-sm font-semibold uppercase tracking-[0.12em] text-tf-muted">
                   <tr className="border-b border-tf-ink/10">
                     <th className="px-5 py-4">Activity</th>
@@ -643,7 +653,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 <tbody>
                   {events.slice(0, 5).map((event) => (
                     <tr
-                      className="border-b border-tf-ink/[0.06] last:border-0"
+                      className="border-b border-tf-ink/6 last:border-0"
                       key={event.id}
                     >
                       <td className="px-5 py-4 text-tf-ink">
@@ -737,9 +747,9 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                       />
                     </div>
 
-                    <div className="mt-4 grid grid-cols-3 gap-3 rounded-xl border border-tf-ink/10 bg-tf-ink/[0.03] p-4">
+                    <div className="mt-4 grid grid-cols-3 gap-3 rounded-xl border border-tf-ink/10 bg-tf-ink/3 p-4">
                       <div>
-                        <p className="text-sm uppercase tracking-[0.1em] text-tf-muted">
+                        <p className="text-sm uppercase tracking-widest text-tf-muted">
                           Total
                         </p>
                         <p className="mt-1 text-base font-semibold text-tf-ink">
@@ -747,7 +757,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                         </p>
                       </div>
                       <div>
-                        <p className="text-sm uppercase tracking-[0.1em] text-tf-muted">
+                        <p className="text-sm uppercase tracking-widest text-tf-muted">
                           Released
                         </p>
                         <p className="mt-1 text-base font-semibold text-emerald-200">
@@ -755,7 +765,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                         </p>
                       </div>
                       <div>
-                        <p className="text-sm uppercase tracking-[0.1em] text-tf-muted">
+                        <p className="text-sm uppercase tracking-widest text-tf-muted">
                           Locked
                         </p>
                         <p className="mt-1 text-base font-semibold text-tf-ink">
@@ -769,7 +779,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                     </div>
 
                     <Link
-                      className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] px-4 text-base font-semibold text-tf-ink transition hover:border-tf-accent/50 hover:bg-tf-accent/10"
+                      className="mt-4 inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/5 px-4 text-base font-semibold text-tf-ink transition hover:border-tf-accent/50 hover:bg-tf-accent/10"
                       href={`/escrow/${escrow.id.toString()}`}
                     >
                       View details
@@ -813,7 +823,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 className="absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-tf-muted/80"
               />
               <input
-                className="h-12 w-full rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] pl-11 pr-3 text-base text-tf-ink outline-none placeholder:text-tf-muted/80 focus:border-tf-ink/60"
+                className="h-12 w-full rounded-xl border border-tf-ink/15 bg-tf-ink/5 pl-11 pr-3 text-base text-tf-ink outline-none placeholder:text-tf-muted/80 focus:border-tf-ink/60"
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search escrow ID, title, address, or project hash…"
                 type="search"
@@ -853,7 +863,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                   escrow.fundedAmount - escrow.releasedAmount - escrow.refundedAmount;
                 return (
                   <Link
-                    className="surface-card block rounded-2xl p-5 transition hover:border-tf-ink/40 hover:bg-tf-ink/[0.04] sm:p-6"
+                    className="surface-card block rounded-2xl p-5 transition hover:border-tf-ink/40 hover:bg-tf-ink/4 sm:p-6"
                     href={`/escrow/${escrow.id.toString()}`}
                     key={escrow.id.toString()}
                   >
@@ -933,7 +943,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
             </div>
           ) : (
             <div className="surface-card overflow-x-auto rounded-2xl">
-              <table className="w-full min-w-[780px] text-left text-base">
+              <table className="w-full min-w-195 text-left text-base">
                 <thead className="text-sm font-semibold uppercase tracking-[0.12em] text-tf-muted">
                   <tr className="border-b border-tf-ink/10">
                     <th className="px-5 py-4">Project</th>
@@ -947,7 +957,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 <tbody>
                   {pendingApprovalRows.map(({ escrow, milestone }) => (
                     <tr
-                      className="border-b border-tf-ink/[0.06] last:border-0 hover:bg-tf-ink/[0.03]"
+                      className="border-b border-tf-ink/6 last:border-0 hover:bg-tf-ink/3"
                       key={`${escrow.id.toString()}-${milestone.index}`}
                     >
                       <td className="px-5 py-4">
@@ -1009,9 +1019,10 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
               className="surface-card rounded-2xl p-5 text-base leading-6 text-tf-muted"
               role="alert"
             >
-              The configured RPC did not return the contract&apos;s event history,
-              so transactions cannot be listed. Escrow balances are still read from
-              contract state.
+              {timelineErrorMessage(
+                timeline.error,
+                "The configured RPC did not return the contract's event history, so transactions cannot be listed. Escrow balances are still read from contract state.",
+              )}
             </div>
           ) : events.length === 0 ? (
             <div className="surface-card rounded-2xl px-6 py-12 text-center">
@@ -1025,7 +1036,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
             </div>
           ) : (
             <div className="surface-card overflow-x-auto rounded-2xl">
-              <table className="w-full min-w-[820px] text-left text-base">
+              <table className="w-full min-w-205 text-left text-base">
                 <thead className="text-sm font-semibold uppercase tracking-[0.12em] text-tf-muted">
                   <tr className="border-b border-tf-ink/10">
                     <th className="px-5 py-4">Activity</th>
@@ -1038,7 +1049,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 <tbody>
                   {events.map((event) => (
                     <tr
-                      className="border-b border-tf-ink/[0.06] last:border-0"
+                      className="border-b border-tf-ink/6 last:border-0"
                       key={event.id}
                     >
                       <td className="px-5 py-4 text-tf-ink">
@@ -1075,9 +1086,9 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
               Milestones returned to you
             </h2>
             <p className="mt-2 max-w-2xl text-base text-tf-muted">
-              Only completed refunds are listed. Prepared from the contract&apos;s{" "}
-              <code>MilestoneRefunded</code> events, so the amounts match on-chain
-              state.
+              Completed refunds and deadline reclaims are listed. Prepared from
+              the contract&apos;s <code>MilestoneRefunded</code> events, so the
+              amounts match on-chain state.
             </p>
           </div>
 
@@ -1106,7 +1117,9 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
               <p className="mt-4 text-2xl font-semibold tracking-tight text-tf-ink">
                 {timeline.isError ? "—" : String(refundRows.length)}
               </p>
-              <p className="mt-1 text-sm text-tf-muted">Completed milestone refunds</p>
+              <p className="mt-1 text-sm text-tf-muted">
+                Completed refunds and reclaims
+              </p>
             </div>
           </div>
 
@@ -1115,8 +1128,10 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
               className="surface-card rounded-2xl p-5 text-base leading-6 text-tf-muted"
               role="alert"
             >
-              The configured RPC did not return refund events. The total above is
-              still read from contract state.
+              {timelineErrorMessage(
+                timeline.error,
+                "The configured RPC did not return refund events. The total above is still read from contract state.",
+              )}
             </div>
           ) : refundRows.length === 0 ? (
             <div className="surface-card rounded-2xl px-6 py-12 text-center">
@@ -1125,20 +1140,21 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 className="mx-auto size-8 text-tf-muted"
               />
               <p className="mt-3 text-base text-tf-muted" role="status">
-                No refunds yet. Refunded milestones appear here with their
-                transaction hash.
+                No refunds or reclaims yet. Refunded and reclaimed milestones
+                appear here with their transaction hash.
               </p>
             </div>
           ) : (
             <div className="surface-card overflow-x-auto rounded-2xl">
-              <table className="w-full min-w-[780px] text-left text-base">
+              <table className="w-full min-w-225 text-left text-base">
                 <thead className="text-sm font-semibold uppercase tracking-[0.12em] text-tf-muted">
                   <tr className="border-b border-tf-ink/10">
                     <th className="px-5 py-4">Escrow</th>
                     <th className="px-5 py-4">Project</th>
                     <th className="px-5 py-4">Milestone</th>
+                    <th className="px-5 py-4">Type</th>
                     <th className="px-5 py-4">Returned</th>
-                    <th className="px-5 py-4">Refunded</th>
+                    <th className="px-5 py-4">Settled</th>
                     <th className="px-5 py-4">Transaction</th>
                   </tr>
                 </thead>
@@ -1149,7 +1165,7 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                     );
                     return (
                       <tr
-                        className="border-b border-tf-ink/[0.06] last:border-0"
+                        className="border-b border-tf-ink/6 last:border-0"
                         key={event.id}
                       >
                         <td className="px-5 py-4 font-mono text-sm text-tf-ink/80">
@@ -1162,6 +1178,11 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                           {event.milestoneId !== undefined
                             ? `Milestone ${Number(event.milestoneId) + 1}`
                             : "—"}
+                        </td>
+                        <td className="px-5 py-4 text-sm text-tf-ink/80">
+                          {event.kind === "reclaimed"
+                            ? "Deadline reclaim"
+                            : "Mutual refund"}
                         </td>
                         <td className="px-5 py-4 font-semibold text-emerald-200">
                           {event.amount !== undefined ? money(event.amount) : "—"}
@@ -1346,8 +1367,10 @@ const activityTone: Record<TimelineKind, string> = {
   "refund-cancelled": "border-tf-ink/15 bg-tf-ink/[0.06] text-tf-ink/75",
   "refund-expired": "border-tf-ink/15 bg-tf-ink/[0.06] text-tf-ink/75",
   refunded: "border-rose-300/25 bg-rose-300/10 text-rose-200",
+  reclaimed: "border-amber-300/25 bg-amber-300/10 text-amber-200",
   completed: "border-tf-accent/40 bg-tf-accent/15 text-tf-accent-soft",
   cancelled: "border-rose-300/25 bg-rose-300/10 text-rose-200",
+  unknown: "border-tf-ink/15 bg-tf-ink/[0.06] text-tf-ink/75",
 };
 
 function activityIcon(event: TimelineEvent) {
@@ -1359,6 +1382,7 @@ function activityIcon(event: TimelineEvent) {
     case "approved":
       return <FileCheck2 aria-hidden="true" className="size-4" />;
     case "refunded":
+    case "reclaimed":
     case "refund-proposed":
     case "refund-cancelled":
     case "refund-expired":
@@ -1400,7 +1424,7 @@ const helpTopics = [
   {
     question: "How do refunds work?",
     answer:
-      "Refunds are mutual. Either side proposes a refund for an unpaid milestone, the other confirms it, and the proposer can cancel. If a proposal sits for seven days, anyone can clear it. Paid milestones cannot be refunded.",
+      "Refunds are mutual. Either side proposes a refund for an unpaid milestone, the other confirms it, and the proposer can cancel. If a proposal sits for seven days, anyone can clear it. Paid milestones cannot be refunded. Separately, a client can reclaim a milestone the freelancer never submitted before its deadline; a reclaim needs no confirmation and stores no refund reason.",
   },
   {
     question: "Where are project titles stored?",

@@ -85,9 +85,13 @@ NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK=<new deploy block>
 NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL=<optional custom RPC>
 ```
 
-`NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK` starts the event scan. If it is unset, the
-app falls back to the legacy block `334440224`, which is still correct but scans
-extra empty windows. Set it on every redeploy.
+`NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK` starts the event scan. The app resolves the
+contract address and deployment block as a pair: known deployments (current and
+legacy, listed in `src/lib/web3/deploy-block.ts`) supply their own block, an
+unknown address must set this variable, and a block that contradicts a known
+deployment is reported as a configuration error instead of being trusted. A
+guessed block would silently hide event history. When you change the address,
+change the block with it, and add each new deployment to that file.
 
 Refund explanation storage needs the existing server variables:
 

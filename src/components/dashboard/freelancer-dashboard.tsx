@@ -44,6 +44,7 @@ import {
 } from "@/lib/web3/escrow-milestones";
 import {
   timeAgo,
+  timelineErrorMessage,
   useEscrowTimeline,
   type TimelineKind,
 } from "@/lib/web3/use-escrow-timeline";
@@ -126,9 +127,11 @@ const activityCopy: Record<TimelineKind, string> = {
   "refund-proposed": "Refund proposed on a milestone",
   "refund-cancelled": "Refund proposal cancelled",
   "refund-expired": "Refund proposal expired",
-  refunded: "Milestone refunded to the client",
+  refunded: "Mutual refund returned to the client",
+  reclaimed: "Deadline reclaim returned the milestone to the client",
   completed: "Escrow completed",
   cancelled: "Escrow cancelled",
+  unknown: "Unrecognized escrow activity",
 };
 
 export type FreelancerSection =
@@ -742,9 +745,10 @@ export function FreelancerDashboard({
             className="surface-card rounded-2xl p-5 text-base leading-6 text-tf-muted"
             role="alert"
           >
-            The configured RPC did not return the contract&apos;s event history, so
-            payment receipts cannot be listed. Escrow balances above are still read
-            from contract state.
+            {timelineErrorMessage(
+              timeline.error,
+              "The configured RPC did not return the contract's event history, so payment receipts cannot be listed. Escrow balances above are still read from contract state.",
+            )}
           </div>
         ) : payments.length === 0 ? (
           <div className="surface-card rounded-2xl px-6 py-12 text-center">
@@ -847,7 +851,9 @@ export function FreelancerDashboard({
                   className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border ${
                     event.kind === "paid"
                       ? "border-emerald-300/25 bg-emerald-300/10 text-emerald-200"
-                      : event.kind === "cancelled" || event.kind === "refunded"
+                      : event.kind === "cancelled" ||
+                          event.kind === "refunded" ||
+                          event.kind === "reclaimed"
                         ? "border-rose-300/25 bg-rose-300/10 text-rose-200"
                         : event.kind === "refund-cancelled" ||
                             event.kind === "refund-expired"

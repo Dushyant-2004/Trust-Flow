@@ -22,6 +22,7 @@ production payment service.
 - Fund a created agreement with the ERC-20 token configured by the contract.
 - Submit a deliverable reference as the freelancer and approve submitted work
   as the client.
+- Reclaim a milestone the freelancer never submitted before its deadline.
 - Propose, confirm, cancel, or clear a mutual milestone refund.
 - Read a project brief that is verified against the on-chain project reference,
   and share it with the other participant through a link.
@@ -30,8 +31,9 @@ production payment service.
 - Compile and test the Solidity contract locally with Foundry.
 
 The web app exposes creation, funding, milestone submission, client approval,
-and mutual refunds. Either participant can propose a refund for an unpaid
-milestone; the other must confirm before funds return to the client.
+milestone reclaim after a missed deadline, and mutual refunds. Either participant
+can propose a refund for an unpaid milestone; the other must confirm before funds
+return to the client.
 
 ## Routes
 
@@ -160,6 +162,12 @@ address:
 NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS=0x...
 NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK=...
 ```
+
+The address and block must describe the same deployment: the block is where the
+contract's event history starts, so changing one without the other can hide
+escrow history. Known deployments carry their own block in
+`src/lib/web3/deploy-block.ts`; an unknown address must set the variable, and a
+conflicting pair is reported in the dashboard instead of being scanned.
 
 The optional `NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL` can point to a public
 Arbitrum Sepolia RPC endpoint. If unset, the app uses Viem's default public

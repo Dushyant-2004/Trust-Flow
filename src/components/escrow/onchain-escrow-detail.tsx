@@ -20,6 +20,8 @@ import {
   formatTokenAmount,
   getEscrowStatus,
   getMilestoneStatus,
+  isFundingClosed,
+  isMilestoneReclaimable,
   isRefundProposalExpired,
   REFUND_PROPOSAL_TIMEOUT_SECONDS,
   shortenHash,
@@ -65,9 +67,25 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
   const details = useEscrowDetails(escrowId);
   const paymentToken = usePaymentToken();
   const transaction = useTrustflowTransactions();
-  // Chain time, not device time: a wrong local clock must not unlock the funding UI.
+  const clientAddress = details.escrow?.client.toLowerCase();
+  const freelancerAddress = details.escrow?.freelancer.toLowerCase();
+  const isClient =
+    Boolean(account.address) && account.address?.toLowerCase() === clientAddress;
+  const isFreelancer =
+    Boolean(account.address) &&
+    account.address?.toLowerCase() === freelancerAddress;
+  // Chain time, not device time: a wrong local clock must not unlock funding,
+  // reclaim, or refund-proposal expiry. Poll it only while a participant is
+  // looking at an escrow whose decisions depend on it.
+  const needsChainTime =
+    details.escrow?.status === 0 ||
+    (details.escrow?.status === 1 && (isClient || isFreelancer));
   const latestBlock = useBlock({
-    query: { enabled: details.escrow?.status === 0 },
+    query: {
+      enabled: needsChainTime,
+      refetchInterval: 12_000,
+      refetchIntervalInBackground: false,
+    },
   });
   const { signMessageAsync } = useSignMessage();
   const [deliverableRefs, setDeliverableRefs] = useState<Record<number, string>>({});
@@ -198,10 +216,6 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
   const tokenDecimals = paymentToken.decimals;
   const lockedAmount =
     escrow.fundedAmount - escrow.releasedAmount - escrow.refundedAmount;
-  const isClient =
-    account.address?.toLowerCase() === escrow.client.toLowerCase();
-  const isFreelancer =
-    account.address?.toLowerCase() === escrow.freelancer.toLowerCase();
   const isWrongNetwork =
     account.isConnected && account.chainId !== trustflowChain.id;
   const isCreated = escrow.status === 0;
@@ -212,11 +226,7 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
       ? Number(firstMilestone.result.deadline)
       : undefined;
   const chainNow = latestBlock.data ? Number(latestBlock.data.timestamp) : undefined;
-  const fundingWindowClosed =
-    isCreated &&
-    firstDeadline !== undefined &&
-    chainNow !== undefined &&
-    chainNow >= firstDeadline;
+  const fundingWindowClosed = isCreated && isFundingClosed(firstDeadline, chainNow);
   const needsApproval =
     paymentToken.allowance === undefined ||
     paymentToken.allowance < escrow.totalAmount;
@@ -665,11 +675,20 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
               milestone.refundProposer.toLowerCase();
             const refundExpired =
               isRefundProposed &&
-              isRefundProposalExpired(milestone.refundProposedAt);
+              isRefundProposalExpired(milestone.refundProposedAt, chainNow);
+            // The contract requires block.timestamp > deadline, so use chain time.
+            const canReclaim =
+              isClient &&
+              isActive &&
+              isPending &&
+              isMilestoneReclaimable(milestone.deadline, chainNow);
+            // A reclaim is unilateral and refunds the same amount, so the client
+            // gets one clear action instead of two competing ones. Freelancers
+            // keep the mutual refund path.
             const canProposeRefund =
               isActive &&
               (isClient || isFreelancer) &&
-              (isPending || isSubmitted);
+              (isSubmitted || (isPending && !canReclaim));
             const reasonReveal =
               refundReveals[refundReasonKey(index, milestone.reasonRef)];
             const reasonReviewed =
@@ -754,6 +773,29 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                     >
                       Approve and release payment
                     </button>
+                  </div>
+                )}
+
+                {canReclaim && (
+                  <div className="space-y-2 border-t border-white/[0.07] pt-4">
+                    <button
+                      className="rounded-lg border border-white/10 px-3 py-2 text-sm font-medium text-slate-100 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={isActionDisabled}
+                      onClick={() =>
+                        void transaction.reclaimMilestone(escrowId, BigInt(index))
+                      }
+                      type="button"
+                    >
+                      Reclaim {formatTokenAmount(milestone.amount, tokenDecimals)}{" "}
+                      {paymentToken.symbol}
+                    </button>
+                    <p className="text-xs leading-5 text-slate-500">
+                      The freelancer did not submit this milestone before its
+                      deadline, so the amount can be returned to you. Reclaim takes
+                      effect immediately and does not need the freelancer&apos;s
+                      confirmation, unlike a mutual refund. No refund explanation is
+                      stored.
+                    </p>
                   </div>
                 )}
 

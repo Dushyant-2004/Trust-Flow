@@ -149,6 +149,17 @@ export function useTrustflowTransactions() {
       }),
     );
 
+  const reclaimMilestone = (escrowId: bigint, milestoneId: bigint) =>
+    execute(() =>
+      writeContractAsync({
+        address: getEscrowAddress(),
+        abi: trustflowEscrowAbi,
+        functionName: "reclaimMilestone",
+        args: [escrowId, milestoneId],
+        chainId: trustflowChain.id,
+      }),
+    );
+
   const proposeRefund = (escrowId: bigint, milestoneId: bigint, reasonRef: Hex) =>
     execute(() =>
       writeContractAsync({
@@ -228,6 +239,7 @@ export function useTrustflowTransactions() {
     cancelUnfundedEscrow,
     submitMilestone,
     approveMilestone,
+    reclaimMilestone,
     proposeRefund,
     confirmRefund,
     cancelRefundProposal,
