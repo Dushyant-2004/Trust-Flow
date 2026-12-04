@@ -20,6 +20,7 @@ import { isBackendConfigured } from "@/lib/server/mongo";
 import {
   isRefundBackendConfigured,
   readEscrowParticipants,
+  refundContractAddress,
   saveRefundReason,
 } from "@/lib/server/refund-reasons";
 
@@ -70,7 +71,11 @@ export async function POST(request: Request, { params }: Context) {
     return tooManyRequests();
   }
 
-  if (!isBackendConfigured() || !isRefundBackendConfigured()) {
+  if (
+    !isBackendConfigured() ||
+    !isRefundBackendConfigured() ||
+    !refundContractAddress
+  ) {
     return NextResponse.json(
       { error: "Refund explanations are not configured on this deployment." },
       { status: 503, headers: NO_STORE },
@@ -150,6 +155,8 @@ export async function POST(request: Request, { params }: Context) {
   }
 
   const access: RefundReasonAccess = {
+    contract: refundContractAddress,
+    action: "store",
     escrowId: escrowId.toString(),
     milestoneId,
     reasonRef: input.reasonRef,

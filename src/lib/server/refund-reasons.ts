@@ -19,6 +19,9 @@ const chainClient = createPublicClient({
   ),
 });
 
+/** The configured deployment the server reads participants from. */
+export const refundContractAddress = escrowAddress;
+
 /** Refund explanations depend on both Mongo and a readable escrow contract. */
 export function isRefundBackendConfigured() {
   return Boolean(escrowAddress);
@@ -92,26 +95,33 @@ export async function saveRefundReason(input: {
 }) {
   const now = new Date();
   const _id = refundReasonId(input.escrowId, input.milestoneId, input.reasonRef);
-  const result = await (
-    await collection()
-  ).updateOne(
-    { _id },
-    {
-      // Explanations are immutable: the first accepted write wins. Rewriting
-      // would only change the recorded proposer, never the hashed text.
-      $setOnInsert: {
-        contract: escrowAddress!.toLowerCase(),
-        escrowId: input.escrowId.toString(),
-        milestoneId: input.milestoneId,
-        reasonRef: input.reasonRef.toLowerCase(),
-        proposer: input.proposer.toLowerCase(),
-        reason: input.reason,
-        createdAt: now,
+  try {
+    const result = await (
+      await collection()
+    ).updateOne(
+      { _id },
+      {
+        // Explanations are immutable: the first accepted write wins. Rewriting
+        // would only change the recorded proposer, never the hashed text.
+        $setOnInsert: {
+          contract: escrowAddress!.toLowerCase(),
+          escrowId: input.escrowId.toString(),
+          milestoneId: input.milestoneId,
+          reasonRef: input.reasonRef.toLowerCase(),
+          proposer: input.proposer.toLowerCase(),
+          reason: input.reason,
+          createdAt: now,
+        },
       },
-    },
-    { upsert: true },
-  );
-  return result.upsertedCount > 0;
+      { upsert: true },
+    );
+    return result.upsertedCount > 0;
+  } catch (error) {
+    // Two identical submissions can race the upsert. The winner already stored
+    // the only possible text for this key, so the loser is still a success.
+    if ((error as { code?: number }).code === 11000) return false;
+    throw error;
+  }
 }
 
 export async function findRefundReason(

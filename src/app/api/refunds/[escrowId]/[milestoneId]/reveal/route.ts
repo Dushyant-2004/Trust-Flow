@@ -19,6 +19,7 @@ import {
   findRefundReason,
   isRefundBackendConfigured,
   readEscrowParticipants,
+  refundContractAddress,
 } from "@/lib/server/refund-reasons";
 
 const NO_STORE = { "cache-control": "no-store" } as const;
@@ -65,7 +66,11 @@ export async function POST(request: Request, { params }: Context) {
     );
   }
 
-  if (!isBackendConfigured() || !isRefundBackendConfigured()) {
+  if (
+    !isBackendConfigured() ||
+    !isRefundBackendConfigured() ||
+    !refundContractAddress
+  ) {
     return NextResponse.json(
       { error: "Refund explanations are not configured on this deployment." },
       { status: 503, headers: NO_STORE },
@@ -131,6 +136,8 @@ export async function POST(request: Request, { params }: Context) {
   }
 
   const access: RefundReasonAccess = {
+    contract: refundContractAddress,
+    action: "reveal",
     escrowId: escrowId.toString(),
     milestoneId,
     reasonRef: input.reasonRef,

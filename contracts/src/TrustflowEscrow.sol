@@ -449,6 +449,9 @@ contract TrustflowEscrow is ReentrancyGuard {
         _ensureAvailableBalance(escrow, amount);
 
         milestone.status = MilestoneStatus.Refunded;
+        // A reclaim is not a mutual refund. Drop any stale reason left by an
+        // earlier cancelled/expired proposal so the UI cannot show it as one.
+        milestone.reasonRef = bytes32(0);
         escrow.refundedAmount += amount;
         escrow.unresolvedMilestones -= 1;
         bool isFinal = _updateFinalStatus(escrow);

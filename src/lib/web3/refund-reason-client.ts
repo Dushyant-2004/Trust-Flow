@@ -2,7 +2,9 @@ import type { Address, Hex } from "viem";
 import {
   buildRefundReasonMessage,
   reasonMatchesRef,
+  type RefundReasonAction,
 } from "@/lib/refund-metadata";
+import { trustflowContractAddress } from "@/lib/web3/trustflow-contract-config";
 
 type SignMessage = (args: { message: string }) => Promise<Hex>;
 
@@ -52,10 +54,18 @@ function apiError(payload: unknown, fallback: string) {
   return fallback;
 }
 
-async function signAccess(input: RefundReasonInput) {
+async function signAccess(
+  input: RefundReasonInput,
+  action: RefundReasonAction,
+) {
+  if (!trustflowContractAddress) {
+    throw new Error("The escrow contract address is not configured.");
+  }
   const issuedAt = new Date().toISOString();
   const signature = await input.signMessage({
     message: buildRefundReasonMessage({
+      contract: trustflowContractAddress,
+      action,
       escrowId: input.escrowId.toString(),
       milestoneId: input.milestoneId,
       reasonRef: input.reasonRef,
@@ -76,7 +86,7 @@ export async function publishRefundReason(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   let access: { issuedAt: string; signature: Hex };
   try {
-    access = await signAccess(input);
+    access = await signAccess(input, "store");
   } catch {
     return {
       ok: false,
@@ -127,7 +137,7 @@ export async function revealRefundReason(
 ): Promise<{ ok: true; data: RevealedRefundReason } | { ok: false; error: string }> {
   let access: { issuedAt: string; signature: Hex };
   try {
-    access = await signAccess(input);
+    access = await signAccess(input, "reveal");
   } catch {
     return {
       ok: false,

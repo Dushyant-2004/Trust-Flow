@@ -57,8 +57,10 @@ test("only escrow participants pass the membership check", () => {
   assert.equal(isEscrowParticipant(escrow, "not-an-address"), false);
 });
 
-test("signature binds the wallet, reason ref and timestamp", async () => {
+test("signature binds the contract, action, wallet, reason ref and timestamp", async () => {
   const access = {
+    contract: getAddress("0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"),
+    action: "store",
     escrowId: "42",
     milestoneId: 1,
     reasonRef: refundReasonRef("Client requested a rollback"),
@@ -80,6 +82,23 @@ test("signature binds the wallet, reason ref and timestamp", async () => {
   assert.equal(
     await verifyRefundReasonSignature(
       { ...access, reasonRef: refundReasonRef("Different reason") },
+      signature,
+    ),
+    false,
+  );
+  assert.equal(
+    await verifyRefundReasonSignature(
+      { ...access, action: "reveal" },
+      signature,
+    ),
+    false,
+  );
+  assert.equal(
+    await verifyRefundReasonSignature(
+      {
+        ...access,
+        contract: getAddress("0x1111111111111111111111111111111111111111"),
+      },
       signature,
     ),
     false,

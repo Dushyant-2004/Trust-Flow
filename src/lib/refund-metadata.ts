@@ -16,7 +16,11 @@ export const MAX_MILESTONE_INDEX = 19;
 /** Signatures older or newer than this are rejected to limit replay. */
 export const REFUND_REASON_CLOCK_SKEW_MS = 10 * 60_000;
 
+export type RefundReasonAction = "store" | "reveal";
+
 export type RefundReasonAccess = {
+  contract: string;
+  action: RefundReasonAction;
   escrowId: string;
   milestoneId: number;
   reasonRef: Hex;
@@ -49,6 +53,8 @@ export function buildRefundReasonMessage(access: RefundReasonAccess) {
   return [
     "TRUSTFLOW refund reason access",
     "",
+    `Action: ${access.action}`,
+    `Contract: ${getAddress(access.contract)}`,
     `Escrow: ${access.escrowId}`,
     `Milestone: ${access.milestoneId}`,
     `Reason ref: ${access.reasonRef.toLowerCase()}`,
@@ -70,7 +76,8 @@ export async function verifyRefundReasonSignature(
   signature: string,
 ) {
   if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) return false;
-  if (!isAddress(access.address)) return false;
+  if (access.action !== "store" && access.action !== "reveal") return false;
+  if (!isAddress(access.contract) || !isAddress(access.address)) return false;
   try {
     return await verifyMessage({
       address: getAddress(access.address),

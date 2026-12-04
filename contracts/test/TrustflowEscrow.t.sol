@@ -843,6 +843,30 @@ contract TrustflowEscrowTest {
         require(token.balanceOf(address(escrow)) == 0, "escrow kept funds");
     }
 
+    function testReclaimClearsCancelledRefundReason() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        bytes32 reason = keccak256("abandoned refund reason");
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0, reason);
+        vm.prank(CLIENT);
+        escrow.cancelRefundProposal(escrowId, 0);
+        require(
+            escrow.getMilestone(escrowId, 0).reasonRef == reason, "cancel lost the reason"
+        );
+
+        vm.warp(block.timestamp + 2 days);
+        vm.prank(CLIENT);
+        escrow.reclaimMilestone(escrowId, 0);
+
+        TrustflowEscrow.Milestone memory milestone = escrow.getMilestone(escrowId, 0);
+        require(
+            milestone.status == TrustflowEscrow.MilestoneStatus.Refunded, "reclaim failed"
+        );
+        require(milestone.reasonRef == bytes32(0), "stale reason survived reclaim");
+    }
+
     function testReclaimRequiresAPassedDeadline() public {
         uint256 escrowId = _createTwoMilestoneEscrow();
         _fund(escrowId);

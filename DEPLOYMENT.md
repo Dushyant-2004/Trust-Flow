@@ -6,9 +6,10 @@ Sepolia (chain ID 421614)** and a test ERC-20. Never use real funds.
 ## Current / legacy deployment (do not edit)
 
 This repository's `.env.local` is intentionally still pointed at the original
-deployment so escrows #1 and #2 remain inspectable. The contract interface
-changed for refund reasons, so the app in this branch requires a redeploy before
-refund actions work against the live address.
+deployment so the legacy address is not lost. Use the Arbiscan link below to
+inspect escrows #1 and #2. The contract interface changed for refund reasons, so
+the app in this branch requires a redeploy before refund actions work against the
+live address.
 
 | Item | Value |
 | --- | --- |
@@ -16,8 +17,8 @@ refund actions work against the live address.
 | Deploy block | `334440224` |
 | Network | Arbitrum Sepolia (`421614`) |
 | Payment token | `0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d` (test USDC) |
-| Escrow #1 | Completed |
-| Escrow #2 | Submitted, awaiting client approval |
+| Escrow #1 | Completed (milestone paid) |
+| Escrow #2 | Active; milestone 1 Submitted, awaiting client approval |
 
 Explorer:
 `https://sepolia.arbiscan.io/address/0x7297d2e0dd3456c1a4de5c92c72867d1cdb93595`
@@ -128,5 +129,7 @@ NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS=0x7297d2e0dd3456c1a4de5c92c72867d1cdb93595
 NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK=334440224
 ```
 
-Then restart the dev server. Rollback restores inspection of escrows #1/#2, not
-the new refund-reason interface.
+Then restart the dev server. Rolling back keeps the legacy deployment inspectable
+on Arbiscan, but the app ABI matches the new contract, so on-chain milestone
+reads and refund actions against the old address may fail until you return to a
+build that matches the old interface.
