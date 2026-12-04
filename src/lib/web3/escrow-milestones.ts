@@ -9,6 +9,7 @@ export type MilestoneRow = {
   deadline: bigint;
   status: number;
   deliverableRef: Hex;
+  reasonRef: Hex;
   refundProposer: string;
 };
 
@@ -23,6 +24,7 @@ export function readMilestones(escrow: WalletEscrow): MilestoneRow[] {
             deadline: entry.result.deadline,
             status: entry.result.status,
             deliverableRef: entry.result.deliverableRef,
+            reasonRef: entry.result.reasonRef,
             refundProposer: entry.result.refundProposer,
           },
         ]

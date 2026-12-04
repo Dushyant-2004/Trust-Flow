@@ -62,9 +62,10 @@ deployed with one immutable ERC-20 payment token; the token is not selected
 separately for each agreement.
 
 For refunds, either participant can propose refunding an unpaid milestone. The
-other participant must confirm before funds return to the client. A proposal
-can be cancelled by its proposer or expire after seven days; neither action
-moves funds.
+proposal includes a refund reason reference; only its hash is stored on-chain
+and it is readable from the milestone. The other participant must confirm
+before funds return to the client. A proposal can be cancelled by its proposer
+or expire after seven days; neither action moves funds.
 
 ## Important data and product limitations
 
@@ -146,17 +147,20 @@ address:
 
 ```text
 NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS=0x...
+NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK=...
 ```
 
 The optional `NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL` can point to a public
 Arbitrum Sepolia RPC endpoint. If unset, the app uses Viem's default public
-endpoint. Both variables are public browser configuration; never put private
-keys or seed phrases in them.
+endpoint. All three variables are public browser configuration; never put
+private keys or seed phrases in them. See [DEPLOYMENT.md](./DEPLOYMENT.md) for
+the redeploy checklist and the legacy deployment address.
 
 ### Server storage (optional)
 
 Two server-only variables enable the small backend: hosting readable project
-briefs by their on-chain hash, and locking a wallet to one dashboard role.
+briefs by their on-chain hash, locking a wallet to one dashboard role, and
+sharing refund explanations between the two escrow participants.
 
 ```text
 MONGODB_URI=mongodb+srv://...
@@ -175,10 +179,14 @@ Server routes:
 | `GET /api/roles/[address]` | The role a wallet is locked to, or `null`. |
 | `GET /api/roles/challenge` | One-time, five-minute signature challenge. |
 | `POST /api/roles/claim` | Verifies the signature and locks the wallet to a role. |
+| `POST /api/refunds/[escrowId]/[milestoneId]` | Stores a refund explanation for an escrow participant. The body must hash to `reasonRef`. |
+| `POST /api/refunds/[escrowId]/[milestoneId]/reveal` | Reveals that explanation to a signed-in escrow participant. |
 
-All write routes require `application/json`, are capped at 32 KB (4 KB for role
-claims), and are rate limited per IP. No CORS headers are sent, so browsers
-block cross-origin calls.
+All write routes require `application/json`, are capped at 32 KB (8 KB for
+refund reasons, 4 KB for role claims), and are rate limited per IP. Refund
+reason reads use `POST` with a gasless wallet signature so the explanation is
+never public and never cached. No CORS headers are sent, so browsers block
+cross-origin calls.
 
 The app uses MetaMask's injected wallet provider and the Arbitrum Sepolia
 network (chain ID `421614`). To try the on-chain flows:

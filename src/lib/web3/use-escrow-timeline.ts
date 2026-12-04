@@ -2,12 +2,21 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { usePublicClient } from "wagmi";
-import type { Hash } from "viem";
+import type { Hash, Hex } from "viem";
 import { trustflowEventAbi } from "@/lib/web3/trustflow-escrow-abi";
 import { trustflowContractAddress } from "@/lib/web3/trustflow-contract-config";
 
-/** Block the escrow was deployed in — the start of its event history. */
-export const ESCROW_DEPLOY_BLOCK = BigInt(334440224);
+const configuredDeployBlock = process.env.NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK?.trim();
+
+/**
+ * Block the escrow was deployed in — the start of its event history. The
+ * fallback is the legacy deployment; set NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK on
+ * every redeploy (see DEPLOYMENT.md) so the scan does not start too early.
+ */
+export const ESCROW_DEPLOY_BLOCK =
+  configuredDeployBlock && /^\d+$/.test(configuredDeployBlock)
+    ? BigInt(configuredDeployBlock)
+    : BigInt(334440224);
 
 /**
  * Public Arbitrum Sepolia RPCs cap `eth_getLogs` at 100k blocks, and the chain
@@ -22,6 +31,8 @@ export type TimelineKind =
   | "approved"
   | "paid"
   | "refund-proposed"
+  | "refund-cancelled"
+  | "refund-expired"
   | "refunded"
   | "completed"
   | "cancelled";
@@ -33,6 +44,7 @@ export type TimelineEvent = {
   milestoneId?: bigint;
   freelancer?: string;
   amount?: bigint;
+  reasonRef?: Hex;
   blockNumber: bigint;
   logIndex: number;
   timestamp: bigint;
@@ -41,6 +53,11 @@ export type TimelineEvent = {
 
 const asBig = (value: unknown) =>
   typeof value === "bigint" ? value : BigInt(0);
+
+const asHex = (value: unknown): Hex | undefined =>
+  typeof value === "string" && /^0x[0-9a-fA-F]{64}$/.test(value)
+    ? (value as Hex)
+    : undefined;
 
 /**
  * Contract events from the deployment block to now: receipts for the history
@@ -121,6 +138,25 @@ export function useEscrowTimeline(enabled: boolean) {
                 ...base,
                 kind: "refund-proposed",
                 milestoneId: asBig(args.milestoneId),
+                reasonRef: asHex(args.reasonRef),
+              },
+            ];
+          case "RefundProposalCancelled":
+            return [
+              {
+                ...base,
+                kind: "refund-cancelled",
+                milestoneId: asBig(args.milestoneId),
+                reasonRef: asHex(args.reasonRef),
+              },
+            ];
+          case "RefundProposalExpired":
+            return [
+              {
+                ...base,
+                kind: "refund-expired",
+                milestoneId: asBig(args.milestoneId),
+                reasonRef: asHex(args.reasonRef),
               },
             ];
           case "MilestoneRefunded":

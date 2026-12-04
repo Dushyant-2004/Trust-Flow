@@ -61,6 +61,7 @@ export const trustflowEscrowAbi = [
     inputs: [
       { name: "escrowId", type: "uint256" },
       { name: "milestoneId", type: "uint256" },
+      { name: "reasonRef_", type: "bytes32" },
     ],
     outputs: [],
   },
@@ -139,6 +140,7 @@ export const trustflowEscrowAbi = [
           { name: "status", type: "uint8" },
           { name: "statusBeforeRefund", type: "uint8" },
           { name: "refundProposedAt", type: "uint64" },
+          { name: "reasonRef", type: "bytes32" },
         ],
       },
     ],
@@ -220,6 +222,27 @@ export const trustflowEventAbi = [
       { name: "escrowId", type: "uint256", indexed: true },
       { name: "milestoneId", type: "uint256", indexed: true },
       { name: "proposer", type: "address", indexed: true },
+      { name: "reasonRef", type: "bytes32", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "RefundProposalCancelled",
+    inputs: [
+      { name: "escrowId", type: "uint256", indexed: true },
+      { name: "milestoneId", type: "uint256", indexed: true },
+      { name: "proposer", type: "address", indexed: true },
+      { name: "reasonRef", type: "bytes32", indexed: false },
+    ],
+  },
+  {
+    type: "event",
+    name: "RefundProposalExpired",
+    inputs: [
+      { name: "escrowId", type: "uint256", indexed: true },
+      { name: "milestoneId", type: "uint256", indexed: true },
+      { name: "proposer", type: "address", indexed: true },
+      { name: "reasonRef", type: "bytes32", indexed: false },
     ],
   },
   {

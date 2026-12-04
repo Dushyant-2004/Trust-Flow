@@ -149,13 +149,13 @@ export function useTrustflowTransactions() {
       }),
     );
 
-  const proposeRefund = (escrowId: bigint, milestoneId: bigint) =>
+  const proposeRefund = (escrowId: bigint, milestoneId: bigint, reasonRef: Hex) =>
     execute(() =>
       writeContractAsync({
         address: getEscrowAddress(),
         abi: trustflowEscrowAbi,
         functionName: "proposeRefund",
-        args: [escrowId, milestoneId],
+        args: [escrowId, milestoneId, reasonRef],
         chainId: trustflowChain.id,
       }),
     );

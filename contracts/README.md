@@ -12,7 +12,9 @@ general-purpose withdrawal function.
   approval transfers that milestone's exact amount to the freelancer in the
   same transaction.
 - Either participant may propose a refund for an unpaid milestone. Only the
-  other participant can confirm it. The proposer can cancel the proposal.
+  other participant can confirm it. The proposer can cancel the proposal. A
+  proposal carries a non-zero `reasonRef` (a hash or off-chain identifier)
+  that anyone can read from `getMilestone`.
 - Funding must happen by the earliest milestone deadline, and the freelancer
   must submit each milestone by its deadline. A timely submission may still be
   approved later; deadlines do not automatically release payments or trigger
@@ -28,8 +30,8 @@ general-purpose withdrawal function.
 - Paid milestones cannot be refunded.
 - All-refunded escrows become cancelled. Otherwise, an escrow becomes complete
   when every milestone has been paid or refunded.
-- The project and deliverable references are hashes or off-chain identifiers;
-  the contract does not store project documents.
+- The project, deliverable, and refund-reason references are hashes or
+  off-chain identifiers; the contract does not store project documents.
 
 The configured token must be a trusted, non-rebasing ERC-20. Funding rejects
 fee-on-transfer behavior. Direct token transfers to the contract are not

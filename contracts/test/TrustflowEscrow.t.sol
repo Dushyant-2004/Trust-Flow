@@ -5,9 +5,17 @@ import { ERC20 } from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import { TrustflowEscrow } from "../src/TrustflowEscrow.sol";
 
 interface Vm {
+    struct Log {
+        bytes32[] topics;
+        bytes data;
+        address emitter;
+    }
+
     function prank(address sender) external;
     function expectRevert(bytes4 revertData) external;
     function warp(uint256 timestamp) external;
+    function recordLogs() external;
+    function getRecordedLogs() external returns (Log[] memory logs);
 }
 
 contract MockUSDC is ERC20 {
@@ -263,7 +271,7 @@ contract TrustflowEscrowTest {
         escrow.submitMilestone(escrowId, 0, keccak256("first delivery"));
 
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, 0);
+        escrow.proposeRefund(escrowId, 0, keccak256("refund reason"));
 
         vm.expectRevert(TrustflowEscrow.RefundProposerCannotConfirm.selector);
         vm.prank(CLIENT);
@@ -288,6 +296,149 @@ contract TrustflowEscrowTest {
         require(summary.releasedAmount == 0, "unexpected release");
     }
 
+    function testProposeRefundStoresReasonRefForThatMilestoneOnly() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        bytes32 reason = keccak256("client requested scope rollback");
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 1, reason);
+
+        TrustflowEscrow.Milestone memory proposed = escrow.getMilestone(escrowId, 1);
+        require(proposed.reasonRef == reason, "reason not stored");
+        require(
+            proposed.status == TrustflowEscrow.MilestoneStatus.RefundProposed,
+            "milestone not proposed"
+        );
+        require(
+            escrow.getMilestone(escrowId, 0).reasonRef == bytes32(0),
+            "reason leaked to another milestone"
+        );
+
+        vm.prank(FREELANCER);
+        escrow.confirmRefund(escrowId, 1);
+
+        require(
+            token.balanceOf(CLIENT) == TOTAL_AMOUNT * 5 - TOTAL_AMOUNT + SECOND_AMOUNT,
+            "confirmed refund paid the wrong amount"
+        );
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Pending,
+            "confirmation changed the other milestone"
+        );
+        require(
+            escrow.getMilestone(escrowId, 1).reasonRef == reason,
+            "confirmation dropped the reason"
+        );
+    }
+
+    function testProposeRefundRejectsEmptyReasonRef() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.expectRevert(TrustflowEscrow.InvalidReasonRef.selector);
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0, bytes32(0));
+
+        require(
+            escrow.getMilestone(escrowId, 0).status == TrustflowEscrow.MilestoneStatus.Pending,
+            "empty reason still proposed"
+        );
+    }
+
+    function testReasonRefSurvivesConfirmation() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        bytes32 reason = keccak256("scope cancelled by client");
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0, reason);
+        vm.prank(FREELANCER);
+        escrow.confirmRefund(escrowId, 0);
+
+        TrustflowEscrow.Milestone memory milestone = escrow.getMilestone(escrowId, 0);
+        require(milestone.status == TrustflowEscrow.MilestoneStatus.Refunded, "not refunded");
+        require(milestone.reasonRef == reason, "reason lost on confirmation");
+    }
+
+    function testReasonRefIsAssociatedPerEscrow() public {
+        uint256 first = _createTwoMilestoneEscrow();
+        uint256 second = _createTwoMilestoneEscrow();
+        _fund(first);
+        _fund(second);
+
+        bytes32 firstReason = keccak256("first escrow reason");
+        bytes32 secondReason = keccak256("second escrow reason");
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(first, 0, firstReason);
+        vm.prank(CLIENT);
+        escrow.proposeRefund(second, 0, secondReason);
+
+        require(
+            escrow.getMilestone(first, 0).reasonRef == firstReason, "first escrow reason wrong"
+        );
+        require(
+            escrow.getMilestone(second, 0).reasonRef == secondReason, "second escrow reason wrong"
+        );
+    }
+
+    function testRefundEventsKeepHistoricalReasonRefs() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        bytes32 firstReason = keccak256("first proposal reason");
+        bytes32 secondReason = keccak256("second proposal reason");
+
+        vm.recordLogs();
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0, firstReason);
+        vm.prank(CLIENT);
+        escrow.cancelRefundProposal(escrowId, 0);
+        vm.prank(FREELANCER);
+        escrow.proposeRefund(escrowId, 0, secondReason);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32[] memory proposed = _reasonRefsFromLogs(
+            logs, keccak256("RefundProposed(uint256,uint256,address,bytes32)"), escrowId, 0
+        );
+        bytes32[] memory cancelled = _reasonRefsFromLogs(
+            logs, keccak256("RefundProposalCancelled(uint256,uint256,address,bytes32)"), escrowId, 0
+        );
+
+        require(proposed.length == 2, "proposal events missing");
+        require(
+            proposed[0] == firstReason && proposed[1] == secondReason, "proposal history lost"
+        );
+        require(
+            cancelled.length == 1 && cancelled[0] == firstReason, "cancellation history lost"
+        );
+        require(
+            escrow.getMilestone(escrowId, 0).reasonRef == secondReason,
+            "state kept the old reason"
+        );
+    }
+
+    function testExpiredProposalEventKeepsReasonRef() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        bytes32 reason = keccak256("expired proposal reason");
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0, reason);
+        vm.warp(block.timestamp + escrow.REFUND_PROPOSAL_TIMEOUT());
+
+        vm.recordLogs();
+        escrow.expireRefundProposal(escrowId, 0);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32[] memory expired = _reasonRefsFromLogs(
+            logs, keccak256("RefundProposalExpired(uint256,uint256,address,bytes32)"), escrowId, 0
+        );
+
+        require(expired.length == 1 && expired[0] == reason, "expiry event lost the reason");
+        require(escrow.getMilestone(escrowId, 0).reasonRef == reason, "expiry cleared the reason");
+    }
+
     function testProposerCanCancelRefundAndRestoreSubmittedStatus() public {
         uint256 escrowId = _createTwoMilestoneEscrow();
         _fund(escrowId);
@@ -295,7 +446,7 @@ contract TrustflowEscrowTest {
         vm.prank(FREELANCER);
         escrow.submitMilestone(escrowId, 0, keccak256("first delivery"));
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, 0);
+        escrow.proposeRefund(escrowId, 0, keccak256("refund reason"));
 
         vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
         vm.prank(FREELANCER);
@@ -309,6 +460,7 @@ contract TrustflowEscrowTest {
             milestone.status == TrustflowEscrow.MilestoneStatus.Submitted,
             "submitted status not restored"
         );
+        require(milestone.reasonRef == keccak256("refund reason"), "cancelled proposal lost its reason");
 
         vm.prank(CLIENT);
         escrow.approveMilestone(escrowId, 0);
@@ -322,9 +474,9 @@ contract TrustflowEscrowTest {
         escrow.submitMilestone(escrowId, 1, keccak256("second delivery"));
 
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, 0);
+        escrow.proposeRefund(escrowId, 0, keccak256("refund reason"));
         vm.prank(FREELANCER);
-        escrow.proposeRefund(escrowId, 1);
+        escrow.proposeRefund(escrowId, 1, keccak256("refund reason"));
 
         vm.expectRevert(TrustflowEscrow.RefundProposalNotExpired.selector);
         vm.prank(OUTSIDER);
@@ -344,10 +496,15 @@ contract TrustflowEscrowTest {
             escrow.getMilestone(escrowId, 1).status == TrustflowEscrow.MilestoneStatus.Submitted,
             "submitted state not restored"
         );
+        require(
+            escrow.getMilestone(escrowId, 0).reasonRef == keccak256("refund reason")
+                && escrow.getMilestone(escrowId, 1).reasonRef == keccak256("refund reason"),
+            "expired proposals lost their reason"
+        );
         require(token.balanceOf(address(escrow)) == TOTAL_AMOUNT, "proposal expiry moved funds");
 
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, 0);
+        escrow.proposeRefund(escrowId, 0, keccak256("refund reason"));
         vm.expectRevert(TrustflowEscrow.RefundProposalNotExpired.selector);
         vm.prank(OUTSIDER);
         escrow.expireRefundProposal(escrowId, 0);
@@ -364,7 +521,7 @@ contract TrustflowEscrowTest {
 
         vm.expectRevert(TrustflowEscrow.InvalidMilestoneState.selector);
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, 0);
+        escrow.proposeRefund(escrowId, 0, keccak256("refund reason"));
     }
 
     function testAllRefundedMilestonesCancelEscrow() public {
@@ -379,7 +536,7 @@ contract TrustflowEscrowTest {
         _fund(escrowId);
 
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, 0);
+        escrow.proposeRefund(escrowId, 0, keccak256("refund reason"));
         vm.prank(FREELANCER);
         escrow.confirmRefund(escrowId, 0);
 
@@ -544,7 +701,7 @@ contract TrustflowEscrowTest {
 
         vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, 0);
+        escrow.proposeRefund(escrowId, 0, keccak256("refund reason"));
 
         vm.expectRevert(TrustflowEscrow.InvalidEscrowState.selector);
         vm.prank(CLIENT);
@@ -581,7 +738,7 @@ contract TrustflowEscrowTest {
         uint256 payId = refundFirst ? 1 : 0;
 
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, refundId);
+        escrow.proposeRefund(escrowId, refundId, keccak256("refund reason"));
         vm.prank(FREELANCER);
         escrow.confirmRefund(escrowId, refundId);
 
@@ -612,7 +769,7 @@ contract TrustflowEscrowTest {
         _fund(escrowId);
 
         vm.prank(CLIENT);
-        escrow.proposeRefund(escrowId, 0);
+        escrow.proposeRefund(escrowId, 0, keccak256("refund reason"));
 
         uint64 proposedAt = uint64(block.timestamp);
         uint256 elapsed = uint256(wait) % 14 days;
@@ -732,6 +889,40 @@ contract TrustflowEscrowTest {
         vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
         vm.prank(OUTSIDER);
         escrow.reclaimMilestone(escrowId, 0);
+    }
+
+    function _reasonRefsFromLogs(
+        Vm.Log[] memory logs,
+        bytes32 signature,
+        uint256 escrowId,
+        uint256 milestoneId
+    ) private pure returns (bytes32[] memory refs) {
+        uint256 count;
+        for (uint256 i; i < logs.length; ++i) {
+            if (_isRefundLog(logs[i], signature, escrowId, milestoneId)) count++;
+        }
+
+        refs = new bytes32[](count);
+        uint256 next;
+        for (uint256 i; i < logs.length; ++i) {
+            if (!_isRefundLog(logs[i], signature, escrowId, milestoneId)) continue;
+            bytes memory data = logs[i].data;
+            bytes32 value;
+            assembly {
+                value := mload(add(data, 32))
+            }
+            refs[next++] = value;
+        }
+    }
+
+    function _isRefundLog(
+        Vm.Log memory log,
+        bytes32 signature,
+        uint256 escrowId,
+        uint256 milestoneId
+    ) private pure returns (bool) {
+        return log.topics.length == 4 && log.topics[0] == signature
+            && uint256(log.topics[1]) == escrowId && uint256(log.topics[2]) == milestoneId;
     }
 
     function _createTwoMilestoneEscrow() private returns (uint256 escrowId) {

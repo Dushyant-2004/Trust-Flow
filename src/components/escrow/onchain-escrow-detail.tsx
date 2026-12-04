@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useAccount, useBlock } from "wagmi";
-import { keccak256, toBytes, zeroHash } from "viem";
+import { useAccount, useBlock, useSignMessage } from "wagmi";
+import { keccak256, toBytes, zeroHash, type Hex } from "viem";
 import { TransactionFeedback } from "@/components/web3/transaction-feedback";
 import {
   decodeMetadataFragment,
@@ -26,6 +26,15 @@ import {
 } from "@/lib/web3/escrow-format";
 import { shortenAddress } from "@/lib/web3/wallet-utils";
 import {
+  MAX_REFUND_REASON_LENGTH,
+  normalizeRefundReason,
+  refundReasonRef,
+} from "@/lib/refund-metadata";
+import {
+  publishRefundReason,
+  revealRefundReason,
+} from "@/lib/web3/refund-reason-client";
+import {
   trustflowContractAddress,
   trustflowContractError,
 } from "@/lib/web3/trustflow-contract-config";
@@ -40,6 +49,14 @@ type OnchainEscrowDetailProps = {
   escrowId: string;
 };
 
+type RefundReveal = {
+  state: "loading" | "ready" | "error";
+  reason?: string;
+  error?: string;
+  verified?: boolean;
+  proposer?: string;
+};
+
 export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDetailProps) {
   const escrowId =
     /^[1-9]\d*$/.test(rawEscrowId) ? BigInt(rawEscrowId) : undefined;
@@ -51,7 +68,11 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
   const latestBlock = useBlock({
     query: { enabled: details.escrow?.status === 0 },
   });
+  const { signMessageAsync } = useSignMessage();
   const [deliverableRefs, setDeliverableRefs] = useState<Record<number, string>>({});
+  const [refundReasonRefs, setRefundReasonRefs] = useState<Record<number, string>>({});
+  const [refundReveals, setRefundReveals] = useState<Record<string, RefundReveal>>({});
+  const [refundPending, setRefundPending] = useState<number>();
   const [localError, setLocalError] = useState("");
   const [brief, setBrief] = useState<{
     metadata: EscrowMetadata;
@@ -254,6 +275,92 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
     );
   };
 
+  const refundReasonKey = (milestoneId: number, reasonRef: string) =>
+    `${milestoneId}:${reasonRef.toLowerCase()}`;
+
+  const proposeRefund = async (milestoneId: number) => {
+    setLocalError("");
+    if (!account.address) {
+      setLocalError("Connect your wallet before proposing a refund.");
+      return;
+    }
+    const reason = normalizeRefundReason(refundReasonRefs[milestoneId] ?? "");
+    if (!reason) {
+      setLocalError("Enter a refund explanation before proposing.");
+      return;
+    }
+    if (reason.length > MAX_REFUND_REASON_LENGTH) {
+      setLocalError(
+        `Keep the refund explanation under ${MAX_REFUND_REASON_LENGTH} characters.`,
+      );
+      return;
+    }
+
+    const reasonRef = refundReasonRef(reason);
+    setRefundPending(milestoneId);
+    try {
+      // Publish first so a proposal that lands on-chain always has a readable
+      // reason. A rejected transaction only leaves an unreferenced document.
+      const published = await publishRefundReason({
+        escrowId,
+        milestoneId,
+        reasonRef,
+        address: account.address,
+        reason,
+        signMessage: signMessageAsync,
+      });
+      if (!published.ok) {
+        setLocalError(published.error);
+        return;
+      }
+
+      // Keep the exact normalized text that was hashed and stored.
+      setRefundReasonRefs((current) => ({ ...current, [milestoneId]: reason }));
+      setRefundReveals((current) => ({
+        ...current,
+        [refundReasonKey(milestoneId, reasonRef)]: {
+          state: "ready",
+          reason,
+          proposer: account.address,
+          verified: true,
+        },
+      }));
+
+      await transaction.proposeRefund(escrowId, BigInt(milestoneId), reasonRef);
+    } finally {
+      setRefundPending(undefined);
+    }
+  };
+
+  const revealRefund = async (milestoneId: number, reasonRef: Hex) => {
+    if (!account.address) {
+      setLocalError("Connect your wallet to read this refund explanation.");
+      return;
+    }
+    const key = refundReasonKey(milestoneId, reasonRef);
+    setRefundReveals((current) => ({ ...current, [key]: { state: "loading" } }));
+
+    const result = await revealRefundReason({
+      escrowId,
+      milestoneId,
+      reasonRef,
+      address: account.address,
+      signMessage: signMessageAsync,
+    });
+
+    setRefundReveals((current) => ({
+      ...current,
+      [key]: result.ok
+        ? {
+            state: "ready",
+            reason: result.data.reason,
+            proposer: result.data.proposer,
+            verified: result.data.verified,
+          }
+        : { state: "error", error: result.error },
+    }));
+  };
+
   const copyBriefLink = async (metadata: EscrowMetadata) => {
     try {
       await navigator.clipboard.writeText(
@@ -264,6 +371,80 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
     } catch {
       setBriefCopied(false);
     }
+  };
+
+  const renderRefundExplanation = (milestoneId: number, reasonRef: Hex) => {
+    const reveal = refundReveals[refundReasonKey(milestoneId, reasonRef)];
+
+    return (
+      <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+        <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">
+          Refund explanation
+        </p>
+
+        {!reveal && (
+          <>
+            <p className="mt-2 text-xs leading-5 text-slate-400">
+              The full explanation is stored off-chain and only this escrow&apos;s
+              participants can read it. Sign a gasless message to retrieve it and
+              compare it with the on-chain reference.
+            </p>
+            <button
+              className="mt-2 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-white/[0.05] disabled:opacity-50"
+              disabled={!account.isConnected}
+              onClick={() => void revealRefund(milestoneId, reasonRef)}
+              type="button"
+            >
+              Reveal explanation
+            </button>
+          </>
+        )}
+
+        {reveal?.state === "loading" && (
+          <p className="mt-2 text-xs leading-5 text-slate-400" role="status">
+            Waiting for the signature and retrieving the explanation…
+          </p>
+        )}
+
+        {reveal?.state === "error" && (
+          <div className="mt-2 space-y-2">
+            <p className="text-xs leading-5 text-rose-200" role="alert">
+              {reveal.error}
+            </p>
+            <button
+              className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-white/[0.05]"
+              onClick={() => void revealRefund(milestoneId, reasonRef)}
+              type="button"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {reveal?.state === "ready" && (
+          <>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-200">
+              {reveal.reason}
+            </p>
+            <p
+              className={`mt-2 text-xs leading-5 ${
+                reveal.verified ? "text-emerald-200" : "text-rose-200"
+              }`}
+              role="status"
+            >
+              {reveal.verified
+                ? "Verified: keccak256 of this text matches the on-chain refund reason reference."
+                : "Mismatch: this text does not match the on-chain refund reason reference. Do not confirm this refund."}
+            </p>
+            {reveal.proposer && (
+              <p className="mt-1 text-[11px] text-slate-500">
+                Published by {shortenAddress(reveal.proposer)}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -488,6 +669,10 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
               isActive &&
               (isClient || isFreelancer) &&
               (isPending || isSubmitted);
+            const reasonReveal =
+              refundReveals[refundReasonKey(index, milestone.reasonRef)];
+            const reasonReviewed =
+              reasonReveal?.state === "ready" && reasonReveal.verified === true;
             return (
               <article className="surface-card space-y-4 rounded-2xl p-4 sm:p-5" key={index}>
                 <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
@@ -504,6 +689,12 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                         Deliverable reference hash: {shortenHash(milestone.deliverableRef)}
                       </p>
                     )}
+                    {(isRefundProposed || milestone.status === 4) &&
+                      milestone.reasonRef !== zeroHash && (
+                        <p className="mt-2 break-all font-mono text-xs text-slate-500">
+                          Refund reason reference hash: {shortenHash(milestone.reasonRef)}
+                        </p>
+                      )}
                   </div>
                   <div className="sm:text-right">
                     <p className="font-semibold text-white">
@@ -566,18 +757,38 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                 )}
 
                 {canProposeRefund && (
-                  <div className="border-t border-white/[0.07] pt-4">
+                  <div className="space-y-2 border-t border-white/[0.07] pt-4">
+                    <label className="grid gap-2 text-sm text-slate-300">
+                      Refund explanation
+                      <textarea
+                        className="min-h-20 rounded-lg border border-white/[0.09] bg-white/[0.025] px-3 py-2 text-sm text-white outline-none focus:border-indigo-300/40"
+                        maxLength={MAX_REFUND_REASON_LENGTH}
+                        onChange={(event) =>
+                          setRefundReasonRefs((current) => ({
+                            ...current,
+                            [index]: event.target.value,
+                          }))
+                        }
+                        placeholder="Explain why this milestone should be refunded…"
+                        value={refundReasonRefs[index] ?? ""}
+                      />
+                    </label>
+                    <p className="text-xs leading-5 text-slate-500">
+                      Only a hash of this explanation is stored on-chain. The full
+                      text is stored privately and shared with the other participant,
+                      who can verify it against that hash before confirming.
+                    </p>
                     <button
                       className="rounded-lg border border-amber-300/20 px-3 py-2 text-sm font-medium text-amber-100 transition hover:bg-amber-300/[0.06] disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={isActionDisabled}
-                      onClick={() =>
-                        void transaction.proposeRefund(escrowId, BigInt(index))
-                      }
+                      disabled={isActionDisabled || refundPending === index}
+                      onClick={() => void proposeRefund(index)}
                       type="button"
                     >
-                      Propose refund
+                      {refundPending === index
+                        ? "Signing and saving explanation…"
+                        : "Propose refund"}
                     </button>
-                    <p className="mt-2 text-xs leading-5 text-slate-500">
+                    <p className="text-xs leading-5 text-slate-500">
                       Refunds require the other participant&apos;s confirmation.
                       No funds move until then.
                     </p>
@@ -586,6 +797,10 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
 
                 {isRefundProposed && (
                   <div className="space-y-3 border-t border-white/[0.07] pt-4">
+                    {(isClient || isFreelancer) &&
+                      milestone.reasonRef !== zeroHash &&
+                      renderRefundExplanation(index, milestone.reasonRef)}
+
                     <div className="rounded-lg border border-amber-300/15 bg-amber-300/[0.04] p-3 text-xs leading-5 text-amber-100/80">
                       <p>
                         Refund proposed by{" "}
@@ -625,21 +840,29 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                     {!isRefundProposer &&
                       (isClient || isFreelancer) &&
                       !refundExpired && (
-                        <button
-                          className="rounded-lg bg-amber-300 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50"
-                          disabled={isActionDisabled}
-                          onClick={() =>
-                            void transaction.confirmRefund(
-                              escrowId,
-                              BigInt(index),
-                            )
-                          }
-                          type="button"
-                        >
-                          Confirm refund (
-                          {formatTokenAmount(milestone.amount, tokenDecimals)}{" "}
-                          {paymentToken.symbol})
-                        </button>
+                        <div className="space-y-2">
+                          <button
+                            className="rounded-lg bg-amber-300 px-3 py-2 text-sm font-semibold text-slate-950 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50"
+                            disabled={isActionDisabled || !reasonReviewed}
+                            onClick={() =>
+                              void transaction.confirmRefund(
+                                escrowId,
+                                BigInt(index),
+                              )
+                            }
+                            type="button"
+                          >
+                            Confirm refund (
+                            {formatTokenAmount(milestone.amount, tokenDecimals)}{" "}
+                            {paymentToken.symbol})
+                          </button>
+                          {!reasonReviewed && (
+                            <p className="text-xs leading-5 text-amber-100/80">
+                              Reveal and verify the refund explanation above
+                              before confirming.
+                            </p>
+                          )}
+                        </div>
                       )}
 
                     {refundExpired && (
@@ -659,6 +882,14 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                     )}
                   </div>
                 )}
+
+                {milestone.status === 4 &&
+                  milestone.reasonRef !== zeroHash &&
+                  (isClient || isFreelancer) && (
+                    <div className="border-t border-white/[0.07] pt-4">
+                      {renderRefundExplanation(index, milestone.reasonRef)}
+                    </div>
+                  )}
               </article>
             );
           })}

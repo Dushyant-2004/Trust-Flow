@@ -59,6 +59,7 @@ contract TrustflowEscrow is ReentrancyGuard {
         MilestoneStatus status;
         MilestoneStatus statusBeforeRefund;
         uint64 refundProposedAt;
+        bytes32 reasonRef;
     }
 
     /// @notice The only token this deployment can hold or transfer.
@@ -82,6 +83,7 @@ contract TrustflowEscrow is ReentrancyGuard {
     error DeadlineNotPassed();
     error InvalidMilestoneOrder();
     error InvalidDeliverableRef();
+    error InvalidReasonRef();
     error InvalidEscrowId();
     error InvalidEscrowState();
     error InvalidMilestoneState();
@@ -118,13 +120,22 @@ contract TrustflowEscrow is ReentrancyGuard {
         uint256 amount
     );
     event RefundProposed(
-        uint256 indexed escrowId, uint256 indexed milestoneId, address indexed proposer
+        uint256 indexed escrowId,
+        uint256 indexed milestoneId,
+        address indexed proposer,
+        bytes32 reasonRef
     );
     event RefundProposalCancelled(
-        uint256 indexed escrowId, uint256 indexed milestoneId, address indexed proposer
+        uint256 indexed escrowId,
+        uint256 indexed milestoneId,
+        address indexed proposer,
+        bytes32 reasonRef
     );
     event RefundProposalExpired(
-        uint256 indexed escrowId, uint256 indexed milestoneId, address indexed proposer
+        uint256 indexed escrowId,
+        uint256 indexed milestoneId,
+        address indexed proposer,
+        bytes32 reasonRef
     );
     event MilestoneRefunded(
         uint256 indexed escrowId,
@@ -201,7 +212,8 @@ contract TrustflowEscrow is ReentrancyGuard {
                 refundProposer: address(0),
                 status: MilestoneStatus.Pending,
                 statusBeforeRefund: MilestoneStatus.Pending,
-                refundProposedAt: 0
+                refundProposedAt: 0,
+                reasonRef: bytes32(0)
             });
         }
 
@@ -304,12 +316,17 @@ contract TrustflowEscrow is ReentrancyGuard {
     /// @dev Either participant may propose; no funds move until the other agrees.
     /// @param escrowId Escrow containing the milestone.
     /// @param milestoneId Zero-based milestone index.
-    function proposeRefund(uint256 escrowId, uint256 milestoneId) external {
+    /// @param reasonRef_ Non-zero keccak256 hash of the normalized off-chain refund
+    /// explanation. The explanation itself is never stored on-chain.
+    function proposeRefund(uint256 escrowId, uint256 milestoneId, bytes32 reasonRef_)
+        external
+    {
         Escrow storage escrow = _getEscrow(escrowId);
         if (msg.sender != escrow.client && msg.sender != escrow.freelancer) {
             revert Unauthorized();
         }
         if (escrow.status != EscrowStatus.Active) revert InvalidEscrowState();
+        if (reasonRef_ == bytes32(0)) revert InvalidReasonRef();
 
         Milestone storage milestone = _getMilestone(escrowId, escrow, milestoneId);
         if (
@@ -323,8 +340,9 @@ contract TrustflowEscrow is ReentrancyGuard {
         milestone.status = MilestoneStatus.RefundProposed;
         milestone.refundProposer = msg.sender;
         milestone.refundProposedAt = uint64(block.timestamp);
+        milestone.reasonRef = reasonRef_;
 
-        emit RefundProposed(escrowId, milestoneId, msg.sender);
+        emit RefundProposed(escrowId, milestoneId, msg.sender, reasonRef_);
     }
 
     /// @notice Confirms a refund proposal and returns that milestone's funds to the client.
@@ -383,7 +401,7 @@ contract TrustflowEscrow is ReentrancyGuard {
         milestone.refundProposer = address(0);
         milestone.refundProposedAt = 0;
 
-        emit RefundProposalCancelled(escrowId, milestoneId, msg.sender);
+        emit RefundProposalCancelled(escrowId, milestoneId, msg.sender, milestone.reasonRef);
     }
 
     /// @notice Clears a refund proposal that has remained unresolved for seven days.
@@ -410,7 +428,7 @@ contract TrustflowEscrow is ReentrancyGuard {
         milestone.refundProposer = address(0);
         milestone.refundProposedAt = 0;
 
-        emit RefundProposalExpired(escrowId, milestoneId, proposer);
+        emit RefundProposalExpired(escrowId, milestoneId, proposer, milestone.reasonRef);
     }
 
     /// @notice Returns an unsubmitted milestone's funds to the client after its deadline.

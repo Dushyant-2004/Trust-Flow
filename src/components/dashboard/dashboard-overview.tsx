@@ -81,6 +81,8 @@ const activityCopy: Record<TimelineKind, string> = {
   approved: "You approved a milestone",
   paid: "Payment released to the freelancer",
   "refund-proposed": "Refund proposed on a milestone",
+  "refund-cancelled": "Refund proposal cancelled",
+  "refund-expired": "Refund proposal expired",
   refunded: "Milestone refunded to you",
   completed: "Escrow completed",
   cancelled: "Escrow cancelled",
@@ -558,6 +560,11 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                         : ""}{" "}
                       · {event.timestamp ? timeAgo(event.timestamp) : "recent"}
                     </p>
+                    {event.reasonRef && (
+                      <p className="mt-0.5 break-all font-mono text-xs text-tf-ink/45">
+                        Refund reason ref {shortenHash(event.reasonRef)}
+                      </p>
+                    )}
                   </div>
                   <a
                     aria-label="Open transaction on Arbiscan"
@@ -1330,6 +1337,8 @@ const activityTone: Record<TimelineKind, string> = {
   approved: "border-tf-accent/40 bg-tf-accent/15 text-tf-accent-soft",
   paid: "border-emerald-300/25 bg-emerald-300/10 text-emerald-200",
   "refund-proposed": "border-amber-300/25 bg-amber-300/10 text-amber-200",
+  "refund-cancelled": "border-tf-ink/15 bg-tf-ink/[0.06] text-tf-ink/75",
+  "refund-expired": "border-tf-ink/15 bg-tf-ink/[0.06] text-tf-ink/75",
   refunded: "border-rose-300/25 bg-rose-300/10 text-rose-200",
   completed: "border-tf-accent/40 bg-tf-accent/15 text-tf-accent-soft",
   cancelled: "border-rose-300/25 bg-rose-300/10 text-rose-200",
@@ -1345,6 +1354,8 @@ function activityIcon(event: TimelineEvent) {
       return <FileCheck2 aria-hidden="true" className="size-4" />;
     case "refunded":
     case "refund-proposed":
+    case "refund-cancelled":
+    case "refund-expired":
       return <RotateCcw aria-hidden="true" className="size-4" />;
     case "cancelled":
       return <XCircle aria-hidden="true" className="size-4" />;

@@ -7,6 +7,7 @@ const contractErrors: Record<string, string> = {
   InvalidAddress: "The supplied wallet address is invalid.",
   InvalidDeadline: "Milestone deadlines must be in the future.",
   InvalidDeliverableRef: "A deliverable reference is required before a milestone can be submitted.",
+  InvalidReasonRef: "A refund reason reference is required before proposing a refund.",
   InvalidEscrowId: "This escrow ID does not exist on the configured contract.",
   InvalidEscrowState: "This escrow is not in a state that allows this action.",
   InvalidFreelancer: "The freelancer must be a different address from the client.",

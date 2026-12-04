@@ -123,6 +123,8 @@ const activityCopy: Record<TimelineKind, string> = {
   approved: "Client approved a milestone",
   paid: "Payment released to you",
   "refund-proposed": "Refund proposed on a milestone",
+  "refund-cancelled": "Refund proposal cancelled",
+  "refund-expired": "Refund proposal expired",
   refunded: "Milestone refunded to the client",
   completed: "Escrow completed",
   cancelled: "Escrow cancelled",
@@ -841,7 +843,10 @@ export function FreelancerDashboard({
                       ? "border-emerald-300/25 bg-emerald-300/10 text-emerald-200"
                       : event.kind === "cancelled" || event.kind === "refunded"
                         ? "border-rose-300/25 bg-rose-300/10 text-rose-200"
-                        : event.kind === "approved" || event.kind === "completed"
+                        : event.kind === "refund-cancelled" ||
+                            event.kind === "refund-expired"
+                          ? "border-tf-ink/15 bg-tf-ink/[0.06] text-tf-ink/75"
+                          : event.kind === "approved" || event.kind === "completed"
                           ? "border-tf-accent/40 bg-tf-accent/15 text-tf-accent-soft"
                           : "border-tf-ink/15 bg-tf-ink/[0.06] text-tf-ink/75"
                   }`}
@@ -868,6 +873,11 @@ export function FreelancerDashboard({
                   <p className="mt-0.5 text-sm text-tf-muted">
                     Escrow #{event.escrowId.toString()} · {timeAgo(event.timestamp)}
                   </p>
+                  {event.reasonRef && (
+                    <p className="mt-0.5 break-all font-mono text-xs text-tf-ink/45">
+                      Refund reason ref {shortenHash(event.reasonRef)}
+                    </p>
+                  )}
                 </div>
                 <a
                   className="shrink-0 text-tf-muted transition hover:text-tf-ink"

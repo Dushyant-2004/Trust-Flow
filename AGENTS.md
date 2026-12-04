@@ -73,6 +73,7 @@ npm run dev          # start Next.js dev server at http://localhost:3000
 npm run build        # production build
 npm run start        # serve the production build
 npm run lint         # ESLint
+npm run test:metadata # refund-reason hashing/signature checks (node:test)
 
 cd contracts
 npm install          # install contract tooling (OpenZeppelin + local Forge)
@@ -86,8 +87,9 @@ Deployment requires `contracts/.env` with a funded testnet signer
 (`PRIVATE_KEY` or `FOUNDRY_ACCOUNT`). The runner validates chain `421614` and the
 payment token before broadcasting. Never put a mainnet key in `contracts/.env`.
 
-There is no frontend unit-test runner configured. Treat `npm run lint` and
-`npm run build` as the required verification for app changes. Do not claim a
+There is no general frontend unit-test runner configured. Treat `npm run lint`,
+`npx tsc --noEmit`, and `npm run build` as the required verification for app
+changes, plus `npm run test:metadata` for refund-reason helpers. Do not claim a
 change works on-chain without a configured contract and a wallet.
 
 ## 4. Architecture map
@@ -106,6 +108,8 @@ src/
     api/roles/challenge/route.ts      Wallet role challenge
     api/roles/claim/route.ts          Signature-verified role claim
     api/roles/[address]/route.ts      Role lookup
+    api/refunds/[escrowId]/[milestoneId]/route.ts  Store a refund explanation
+    api/refunds/[escrowId]/[milestoneId]/reveal/route.ts  Reveal it to a participant
     globals.css                Tailwind v4 theme tokens + surface utilities
   components/
     dashboard/                 On-chain overview, search, filters
@@ -120,13 +124,16 @@ src/
     sample-data.ts             (removed — landing preview data now inline)
     utils.ts                   Re-exports `cn` from the `cn` package
     escrow-metadata.ts         Project brief hashing, local storage, share links
+    refund-metadata.ts         Refund reason normalization, hash, signature auth
     server/
       mongo.ts                 Mongo client, DB resolution, TTL indexes
       http.ts                  IP, size-limited body reader, Mongo rate limiter
       briefs.ts                Brief collection access
       roles.ts                 Wallet role challenge/claim verification
+      refund-reasons.ts        Refund explanation storage + on-chain membership
     web3/
       role-claims.ts           Client calls for role lookup/challenge/claim
+      refund-reason-client.ts  Client calls to publish/reveal refund explanations
       config.ts                wagmi config: Arbitrum Sepolia + injected MetaMask
       trustflow-escrow-abi.ts  Escrow + ERC-20 ABIs
       trustflow-contract-config.ts  Env address validation, explorer URLs
@@ -172,13 +179,15 @@ Important env vars (public browser config only):
 
 ```text
 NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS=0x...      # required for on-chain actions
+NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK=             # deployment block for event scans
 NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL=           # optional custom RPC
 ```
 
 These are read at build/dev time. Restart the dev server after changing
 `.env.local`. Never put private keys or seed phrases in `NEXT_PUBLIC_*` values.
 Files are `.env.local` at the root and `.env` under `contracts/`; both are
-git-ignored.
+git-ignored. See `DEPLOYMENT.md` for the redeploy checklist and the legacy
+address/block.
 
 ## 6. Domain rules (must match the contract)
 
@@ -197,6 +206,8 @@ When changing validation, copy, or types, preserve these rules:
   allowed; deadlines do not auto-release or auto-refund.
 - Refunds are mutual: either participant proposes, the other confirms, the
   proposer may cancel, and anyone may clear a proposal older than 7 days.
+  `proposeRefund` requires a non-zero `reasonRef` (same `bytes32` rule as
+  `deliverableRef_`) stored on the milestone and readable via `getMilestone`.
   Paid milestones cannot be refunded.
 - Escrow status: `Created (0)`, `Active (1)`, `Completed (2)`, `Cancelled (3)`.
   Milestone status: `Pending (0)`, `Submitted (1)`, `RefundProposed (2)`,
