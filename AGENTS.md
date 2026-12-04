@@ -208,7 +208,9 @@ When changing validation, copy, or types, preserve these rules:
   proposer may cancel, and anyone may clear a proposal older than 7 days.
   `proposeRefund` requires a non-zero `reasonRef` (same `bytes32` rule as
   `deliverableRef_`) stored on the milestone and readable via `getMilestone`.
-  Paid milestones cannot be refunded.
+  Paid milestones cannot be refunded. `RefundProposed`,
+  `RefundProposalCancelled`, `RefundProposalExpired`, and `MilestoneRefunded`
+  events carry `reasonRef`; a reclaim emits a zero `reasonRef`.
 - Escrow status: `Created (0)`, `Active (1)`, `Completed (2)`, `Cancelled (3)`.
   Milestone status: `Pending (0)`, `Submitted (1)`, `RefundProposed (2)`,
   `Paid (3)`, `Refunded (4)`.

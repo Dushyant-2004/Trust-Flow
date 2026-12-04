@@ -76,3 +76,21 @@ export function getTransactionErrorMessage(error: unknown) {
 
   return "The transaction could not be sent. Check the wallet, network, token balance, and try again.";
 }
+
+/**
+ * Viem reports a decode failure when the configured address uses an older ABI,
+ * which is exactly what happens after a contract redeploy. Surface that instead
+ * of a generic "could not load" message.
+ */
+export function getContractReadErrorMessage(error: unknown) {
+  const { details } = getErrorDetails(error);
+  const text = details.join(" ");
+  if (
+    /position .* out of bounds|abi decoding|abidecoding|could not decode|invalid data length|returned values|unexpected length/i.test(
+      text,
+    )
+  ) {
+    return "This contract was deployed with an older TRUSTFLOW interface. Redeploy the current contract, set NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS and NEXT_PUBLIC_TRUSTFLOW_DEPLOY_BLOCK, then restart the app.";
+  }
+  return undefined;
+}

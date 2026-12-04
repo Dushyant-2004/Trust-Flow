@@ -141,7 +141,8 @@ contract TrustflowEscrow is ReentrancyGuard {
         uint256 indexed escrowId,
         uint256 indexed milestoneId,
         address indexed client,
-        uint256 amount
+        uint256 amount,
+        bytes32 reasonRef
     );
     event EscrowCompleted(uint256 indexed escrowId);
     event EscrowCancelled(uint256 indexed escrowId);
@@ -374,7 +375,7 @@ contract TrustflowEscrow is ReentrancyGuard {
 
         paymentToken.safeTransfer(escrow.client, amount);
 
-        emit MilestoneRefunded(escrowId, milestoneId, escrow.client, amount);
+        emit MilestoneRefunded(escrowId, milestoneId, escrow.client, amount, milestone.reasonRef);
         if (isFinal) {
             if (escrow.paidMilestones == 0) {
                 emit EscrowCancelled(escrowId);
@@ -458,7 +459,7 @@ contract TrustflowEscrow is ReentrancyGuard {
 
         paymentToken.safeTransfer(escrow.client, amount);
 
-        emit MilestoneRefunded(escrowId, milestoneId, escrow.client, amount);
+        emit MilestoneRefunded(escrowId, milestoneId, escrow.client, amount, milestone.reasonRef);
         if (isFinal) {
             if (escrow.paidMilestones == 0) {
                 emit EscrowCancelled(escrowId);

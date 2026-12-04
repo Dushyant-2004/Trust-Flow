@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { usePublicClient } from "wagmi";
-import type { Hash, Hex } from "viem";
+import { zeroHash, type Hash, type Hex } from "viem";
 import { trustflowEventAbi } from "@/lib/web3/trustflow-escrow-abi";
 import { trustflowContractAddress } from "@/lib/web3/trustflow-contract-config";
 
@@ -55,7 +55,9 @@ const asBig = (value: unknown) =>
   typeof value === "bigint" ? value : BigInt(0);
 
 const asHex = (value: unknown): Hex | undefined =>
-  typeof value === "string" && /^0x[0-9a-fA-F]{64}$/.test(value)
+  typeof value === "string" &&
+  /^0x[0-9a-fA-F]{64}$/.test(value) &&
+  value.toLowerCase() !== zeroHash
     ? (value as Hex)
     : undefined;
 
@@ -166,6 +168,7 @@ export function useEscrowTimeline(enabled: boolean) {
                 kind: "refunded",
                 milestoneId: asBig(args.milestoneId),
                 amount: asBig(args.amount),
+                reasonRef: asHex(args.reasonRef),
               },
             ];
           case "EscrowCompleted":

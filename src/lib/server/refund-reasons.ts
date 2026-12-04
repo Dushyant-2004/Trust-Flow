@@ -54,6 +54,10 @@ export async function readEscrowParticipants(escrowId: bigint) {
 /**
  * `_id` is deployment-scoped: escrow IDs restart at 1 on every redeploy, so the
  * contract address must be part of the key to avoid mixing deployments.
+ *
+ * Retention: no TTL. Documents are small, writes need a participant signature,
+ * and an explanation may outlive a refund dispute. A publish that never lands
+ * on-chain leaves an inert orphan; add a cleanup job only if volume warrants it.
  */
 export type RefundReasonDocument = {
   _id: string;

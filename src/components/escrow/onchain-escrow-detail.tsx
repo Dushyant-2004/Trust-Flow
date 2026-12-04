@@ -25,6 +25,7 @@ import {
   shortenHash,
 } from "@/lib/web3/escrow-format";
 import { shortenAddress } from "@/lib/web3/wallet-utils";
+import { getContractReadErrorMessage } from "@/lib/web3/transaction-errors";
 import {
   MAX_REFUND_REASON_LENGTH,
   normalizeRefundReason,
@@ -187,8 +188,8 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
   if (details.isError || !details.escrow || !paymentToken.decimals || !paymentToken.symbol) {
     return (
       <div className="rounded-xl border border-rose-300/20 bg-rose-300/[0.05] p-4 text-sm leading-6 text-rose-100" role="alert">
-        Could not read this escrow or its payment token from Arbitrum Sepolia.
-        Verify the escrow ID, deployed contract address, RPC, and network.
+        {getContractReadErrorMessage(details.error) ??
+          "Could not read this escrow or its payment token from Arbitrum Sepolia. Verify the escrow ID, deployed contract address, RPC, and network."}
       </div>
     );
   }
@@ -438,7 +439,7 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
             </p>
             {reveal.proposer && (
               <p className="mt-1 text-[11px] text-slate-500">
-                Published by {shortenAddress(reveal.proposer)}
+                Explanation uploaded by {shortenAddress(reveal.proposer)}
               </p>
             )}
           </>
@@ -862,6 +863,11 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
                               before confirming.
                             </p>
                           )}
+                          <p className="text-[11px] leading-5 text-slate-500">
+                            The contract only checks that you are the other
+                            participant. Reviewing the explanation here is an
+                            app-level safeguard, not an on-chain check.
+                          </p>
                         </div>
                       )}
 

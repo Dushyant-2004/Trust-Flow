@@ -12,6 +12,7 @@ import {
   refundReasonRef,
   verifyRefundReasonSignature,
 } from "../src/lib/refund-metadata.ts";
+import { getContractReadErrorMessage } from "../src/lib/web3/transaction-errors.ts";
 
 const proposer = privateKeyToAccount(`0x${"11".repeat(32)}`);
 const other = privateKeyToAccount(`0x${"22".repeat(32)}`);
@@ -102,5 +103,18 @@ test("signature binds the contract, action, wallet, reason ref and timestamp", a
       signature,
     ),
     false,
+  );
+});
+
+test("maps an ABI decode failure to a redeploy message", () => {
+  assert.match(
+    getContractReadErrorMessage(
+      new Error("Position `255` is out of bounds (`0 < position < 224`)."),
+    ) ?? "",
+    /older TRUSTFLOW interface/,
+  );
+  assert.equal(
+    getContractReadErrorMessage(new Error("network timeout")),
+    undefined,
   );
 });

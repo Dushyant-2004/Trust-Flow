@@ -92,6 +92,17 @@ or expire after seven days; neither action moves funds.
 - Each wallet is locked to one dashboard role (client or freelancer) after it
   signs a free, gasless message. This is a product rule for the UI, not a
   security boundary; on-chain permissions still come from the escrow record.
+- Refund explanations are private off-chain text. The app asks the confirming
+  participant to reveal the text and verify its hash before enabling the
+  confirmation button, but the contract cannot check that step: a direct
+  `confirmRefund` call skips it. Treat the review as an app safeguard.
+- The on-chain `reasonRef` is `keccak256` of the normalized text with no salt.
+  A guessable, low-entropy reason can be reproduced from the public hash even
+  though reading the stored text requires participant authentication.
+- Publishing an explanation happens before proposing, so a rejected or reverted
+  proposal can leave an unreferenced document in Mongo. It is inert: reads are
+  keyed by the exact on-chain `reasonRef` and require participant auth. There is
+  no automatic cleanup job.
 
 ## Requirements
 

@@ -439,6 +439,43 @@ contract TrustflowEscrowTest {
         require(escrow.getMilestone(escrowId, 0).reasonRef == reason, "expiry cleared the reason");
     }
 
+    function testOnlyParticipantsCanProposeRefund() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+
+        vm.expectRevert(TrustflowEscrow.Unauthorized.selector);
+        vm.prank(OUTSIDER);
+        escrow.proposeRefund(escrowId, 0, keccak256("outsider reason"));
+    }
+
+    function testRefundedEventCarriesReasonRef() public {
+        uint256 escrowId = _createTwoMilestoneEscrow();
+        _fund(escrowId);
+        bytes32 reason = keccak256("confirmed refund reason");
+
+        vm.prank(CLIENT);
+        escrow.proposeRefund(escrowId, 0, reason);
+
+        vm.recordLogs();
+        vm.prank(FREELANCER);
+        escrow.confirmRefund(escrowId, 0);
+
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bytes32 signature = keccak256("MilestoneRefunded(uint256,uint256,address,uint256,bytes32)");
+        bool found;
+        for (uint256 i; i < logs.length; ++i) {
+            if (!_isRefundLog(logs[i], signature, escrowId, 0)) continue;
+            bytes memory data = logs[i].data;
+            bytes32 emittedReason;
+            assembly {
+                emittedReason := mload(add(data, 64))
+            }
+            require(emittedReason == reason, "refund event lost the reason");
+            found = true;
+        }
+        require(found, "refund event missing");
+    }
+
     function testProposerCanCancelRefundAndRestoreSubmittedStatus() public {
         uint256 escrowId = _createTwoMilestoneEscrow();
         _fund(escrowId);

@@ -171,6 +171,18 @@ export async function POST(request: Request, { params }: Context) {
     );
   }
 
+  // Wallet is authenticated now, so it is safe to charge the per-wallet bucket.
+  if (
+    await isRateLimited(
+      "refunds:store:wallet",
+      input.proposer.toLowerCase(),
+      10,
+      60,
+    )
+  ) {
+    return tooManyRequests();
+  }
+
   const participants = await readEscrowParticipants(escrowId);
   if (!participants) {
     return NextResponse.json(

@@ -33,9 +33,11 @@ The refund-reason change is a breaking contract interface change:
 
 - `getMilestone` now returns an extra `reasonRef` field.
 - `proposeRefund` now takes `(escrowId, milestoneId, reasonRef)`.
-- `RefundProposed`, `RefundProposalCancelled`, and `RefundProposalExpired`
-  include `reasonRef`.
+- `RefundProposed`, `RefundProposalCancelled`, `RefundProposalExpired`, and
+  `MilestoneRefunded` include `reasonRef`.
 - `reasonRef` survives confirmation, cancellation, and expiry.
+- A reclaim emits `MilestoneRefunded` with a zero `reasonRef`, because a
+  reclaim is not a mutual refund.
 
 The app ABI matches the new contract. Pointing the app at the old address makes
 milestone reads and refund writes fail until the redeploy is complete.

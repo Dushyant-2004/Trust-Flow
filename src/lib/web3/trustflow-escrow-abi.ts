@@ -253,6 +253,7 @@ export const trustflowEventAbi = [
       { name: "milestoneId", type: "uint256", indexed: true },
       { name: "client", type: "address", indexed: true },
       { name: "amount", type: "uint256", indexed: false },
+      { name: "reasonRef", type: "bytes32", indexed: false },
     ],
   },
   {

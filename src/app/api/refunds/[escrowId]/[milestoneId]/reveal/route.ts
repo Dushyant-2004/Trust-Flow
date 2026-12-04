@@ -152,6 +152,21 @@ export async function POST(request: Request, { params }: Context) {
     );
   }
 
+  // Wallet is authenticated now, so it is safe to charge the per-wallet bucket.
+  if (
+    await isRateLimited(
+      "refunds:reveal:wallet",
+      input.reader.toLowerCase(),
+      30,
+      60,
+    )
+  ) {
+    return NextResponse.json(
+      { error: "Too many requests. Wait a minute and try again." },
+      { status: 429, headers: { ...NO_STORE, "retry-after": "60" } },
+    );
+  }
+
   const participants = await readEscrowParticipants(escrowId);
   if (!participants) {
     return NextResponse.json(
@@ -166,6 +181,12 @@ export async function POST(request: Request, { params }: Context) {
     return NextResponse.json(
       { error: "Only this escrow's client or freelancer can read its refund reason." },
       { status: 403, headers: NO_STORE },
+    );
+  }
+  if (BigInt(milestoneId) >= participants.milestoneCount) {
+    return NextResponse.json(
+      { error: "That milestone does not exist on this escrow." },
+      { status: 404, headers: NO_STORE },
     );
   }
 

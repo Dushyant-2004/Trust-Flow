@@ -54,6 +54,7 @@ import {
 } from "@/lib/web3/use-trustflow-contract";
 import { useTrustflowRole } from "@/lib/web3/use-trustflow-role";
 import { shortenAddress } from "@/lib/web3/wallet-utils";
+import { getContractReadErrorMessage } from "@/lib/web3/transaction-errors";
 
 const subscribeNoop = () => () => {};
 const NOTES_KEY = "trustflow:submission-notes";
@@ -308,8 +309,13 @@ export function FreelancerDashboard({
         className="rounded-2xl border border-tf-ink/20 bg-tf-ink/[0.04] p-5 text-base text-tf-ink"
         role="alert"
       >
-        <p>Could not load escrow records from the configured contract.</p>
-        {error instanceof Error && <p className="mt-2 text-base">{error.message}</p>}
+        <p>
+          {getContractReadErrorMessage(error) ??
+            "Could not load escrow records from the configured contract."}
+        </p>
+        {!getContractReadErrorMessage(error) && error instanceof Error && (
+          <p className="mt-2 text-base">{error.message}</p>
+        )}
         <button
           className="mt-4 h-11 rounded-lg border border-tf-ink/20 px-4 text-base font-semibold hover:bg-tf-ink/[0.06]"
           onClick={() => void refetch()}
