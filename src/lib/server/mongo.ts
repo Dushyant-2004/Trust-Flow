@@ -38,6 +38,11 @@ async function createIndexes(db: Db) {
     db.collection("role_nonces").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     // Rate-limit windows are disposable.
     db.collection("rate_limits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    // Auth sessions and unused OTP codes expire on their own.
+    db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection("email_otps").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    // One verified profile per wallet, but only once a wallet is linked.
+    db.collection("users").createIndex({ wallet: 1 }, { unique: true, sparse: true }),
   ]);
 }
 

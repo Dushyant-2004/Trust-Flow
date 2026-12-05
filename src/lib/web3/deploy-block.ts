@@ -8,7 +8,13 @@
  * known deployment is reported instead of trusted.
  */
 
-/** Deployments this repository knows about, keyed by lowercase address. */
+/**
+ * Deployments this repository knows about, keyed by lowercase address.
+ *
+ * ponytail: only known addresses are cross-checked against a block. An unknown
+ * address with a wrong block is trusted; verifying it needs a code-at-block RPC
+ * lookup. Add that when third-party deployments must be validated.
+ */
 export const KNOWN_DEPLOYMENT_BLOCKS: Record<string, bigint> = {
   // Current Arbitrum Sepolia deployment (2026-12-04).
   "0x7f7999fb3219df6b97b9ee2e79f618a6f95b532a": BigInt(334888779),

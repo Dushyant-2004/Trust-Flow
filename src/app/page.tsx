@@ -1,7 +1,6 @@
 import { BookOpen, ExternalLink, Wallet } from "lucide-react";
-import HelixRibbonHero, {
-  type HelixProject,
-} from "@/components/ui/helix-ribbon-hero";
+import type { HelixProject } from "@/components/ui/helix-ribbon-hero";
+import { LandingHero } from "@/components/landing/landing-hero";
 import { RoleChooser } from "@/components/landing/role-chooser";
 import { HomeTheme } from "@/components/landing/home-theme";
 
@@ -50,7 +49,7 @@ const projects: HelixProject[] = [...steps, ...steps];
 export default function Home() {
   return (
     <HomeTheme>
-      <HelixRibbonHero
+      <LandingHero
         brand="TRUSTFLOW"
         greeting="Welcome to"
         name="Trustflow"
@@ -82,7 +81,6 @@ export default function Home() {
           { label: "Dashboard", href: "/dashboard" },
           { label: "Create escrow", href: "/create-escrow" },
         ]}
-        signIn={{ label: "Sign In", href: "/#roles" }}
         cta={{ label: "Get Started", href: "/create-escrow" }}
         count=""
         bio="Money sits in escrow, not in a promise. TRUSTFLOW locks each milestone's payment up front and releases it when the work is approved — clients pay for what ships, freelancers get paid when it does."

@@ -1,11 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { ArrowRight, Briefcase, Laptop } from "lucide-react";
-import {
-  setTrustflowRole,
-  type TrustflowRole,
-} from "@/lib/web3/use-trustflow-role";
+import { SignInDialog } from "@/components/auth/sign-in-dialog";
+import { type TrustflowRole } from "@/lib/web3/use-trustflow-role";
 
 const roles: { value: TrustflowRole; label: string; description: string; icon: typeof Briefcase }[] = [
   {
@@ -23,18 +21,21 @@ const roles: { value: TrustflowRole; label: string; description: string; icon: t
 ];
 
 /**
- * Entry point for the app. Picking a role only decides which side of the
- * dashboard opens; on-chain permissions always come from the escrow record.
+ * Entry point for the app. Picking a role opens the same onboarding dialog as
+ * the hero button, with that role preselected. On-chain permissions always come
+ * from the escrow record, never from the role picked here.
  */
 export function RoleChooser() {
-  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [role, setRole] = useState<TrustflowRole>();
 
   return (
-    <section
-      id="roles"
-      aria-labelledby="roles-heading"
-      className="border-t border-[var(--home-line)] bg-[var(--home-bg)] text-[var(--home-fg)]"
-    >
+    <>
+      <section
+        id="roles"
+        aria-labelledby="roles-heading"
+        className="border-t border-[var(--home-line)] bg-[var(--home-bg)] text-[var(--home-fg)]"
+      >
       <div className="w-full px-[clamp(16px,2.2vw,32px)] py-[clamp(48px,6vw,88px)]">
         <div className="mx-auto max-w-[1200px]">
           <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[var(--home-accent)]">
@@ -57,8 +58,8 @@ export function RoleChooser() {
                 key={value}
                 type="button"
                 onClick={() => {
-                  setTrustflowRole(value);
-                  router.push(value === "freelancer" ? "/freelancer" : "/dashboard");
+                  setRole(value);
+                  setOpen(true);
                 }}
                 className="group flex items-start gap-4 rounded-2xl border border-[var(--home-line)] bg-[var(--home-panel)] p-6 text-left transition-colors hover:border-[var(--home-accent)] hover:bg-[var(--home-tint)] focus-visible:border-[var(--home-accent)] focus-visible:outline-none"
               >
@@ -82,6 +83,12 @@ export function RoleChooser() {
           </div>
         </div>
       </div>
-    </section>
+      </section>
+      <SignInDialog
+        initialRole={role}
+        onClose={() => setOpen(false)}
+        open={open}
+      />
+    </>
   );
 }

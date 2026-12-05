@@ -3,13 +3,14 @@
 TRUSTFLOW is a testnet MVP. Every deployment in this file targets **Arbitrum
 Sepolia (chain ID 421614)** and a test ERC-20. Never use real funds.
 
-## Current / legacy deployment (do not edit)
+## Legacy deployment (keep for reference)
 
-This repository's `.env.local` is intentionally still pointed at the original
-deployment so the legacy address is not lost. Use the Arbiscan link below to
-inspect escrows #1 and #2. The contract interface changed for refund reasons, so
-the app in this branch requires a redeploy before refund actions work against the
-live address.
+The live configuration is the current deployment
+`0x7f7999fB3219dF6b97B9ee2E79F618a6F95B532A` at block `334888779`. This section
+records the earlier deployment so its escrows stay inspectable. Its address and
+block must always be changed together; the app resolves the pair from
+`src/lib/web3/deploy-block.ts` and reports a mismatch instead of scanning the
+wrong range.
 
 | Item | Value |
 | --- | --- |

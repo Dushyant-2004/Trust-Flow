@@ -56,6 +56,33 @@ export function hasJsonContentType(request: Request) {
   return request.headers.get("content-type")?.toLowerCase().startsWith("application/json") ?? false;
 }
 
+export type JsonBody =
+  | { ok: true; value: unknown }
+  | { ok: false; status: number; error: string };
+
+/** Size-limited JSON body reader shared by the auth routes. */
+export async function readJsonBody(
+  request: Request,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<JsonBody> {
+  if (!hasJsonContentType(request)) {
+    return { ok: false, status: 415, error: "Send this request as application/json." };
+  }
+
+  const body = await readTextLimited(request, maxBytes);
+  if (!body.ok) {
+    return body.reason === "too_large"
+      ? { ok: false, status: 413, error: "The request body is too large." }
+      : { ok: false, status: 400, error: "The request body could not be read." };
+  }
+
+  try {
+    return { ok: true, value: JSON.parse(body.text) };
+  } catch {
+    return { ok: false, status: 400, error: "The request body is not valid JSON." };
+  }
+}
+
 /**
  * Fixed-window counter kept in MongoDB so every instance shares it.
  *

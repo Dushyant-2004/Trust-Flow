@@ -49,6 +49,8 @@ export interface HelixRibbonHeroProps {
   brand?: string
   links?: HelixLink[]
   signIn?: { label: string; href: string }
+  /** When set, Sign In renders as a button (used to open the onboarding modal). */
+  onSignIn?: () => void
   cta?: { label: string; href: string }
   /** Small label beside the headline. */
   count?: string
@@ -277,6 +279,7 @@ export default function HelixRibbonHero({
   brand = "Kedhareswer",
   links = DEFAULT_LINKS,
   signIn,
+  onSignIn,
   cta = { label: "Book a call", href: "mailto:kedhareswer.12110626@gmail.com" },
   count = "( 12 projects )",
   bio = "Kedhareswer is a designer and front-end developer making interfaces, identities and motion for Client 1, Client 2 and Client 3.",
@@ -849,7 +852,13 @@ export default function HelixRibbonHero({
             )}
           </div>
           <div className="hrh-actions">
-            {signIn ? <a className="hrh-signin" href={signIn.href}>{signIn.label}</a> : null}
+            {signIn ? (
+              onSignIn ? (
+                <button type="button" className="hrh-signin" onClick={onSignIn}>{signIn.label}</button>
+              ) : (
+                <a className="hrh-signin" href={signIn.href}>{signIn.label}</a>
+              )
+            ) : null}
             <button
               type="button"
               className="hrh-theme"
@@ -887,7 +896,13 @@ export default function HelixRibbonHero({
                     <a key={l.label} href={l.href}>{l.label}</a>
                   ),
                 )}
-                {signIn ? <a href={signIn.href}>{signIn.label}</a> : null}
+                {signIn ? (
+                  onSignIn ? (
+                    <button type="button" onClick={onSignIn}>{signIn.label}</button>
+                  ) : (
+                    <a href={signIn.href}>{signIn.label}</a>
+                  )
+                ) : null}
               </div>
             </details>
             <a className="hrh-cta" href={cta.href}>{cta.label}</a>
