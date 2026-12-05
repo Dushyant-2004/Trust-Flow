@@ -16,7 +16,9 @@ export function SignInPage() {
         Home
       </Link>
 
-      <AuthSwitchCard className="mt-8 w-full max-w-[900px]" />
+      <AuthSwitchCard
+        className="mt-8 w-full max-w-[1440px] md:h-[calc(100svh-6rem)] md:max-h-[760px] md:rounded-[28px] md:[&_h2]:text-3xl md:[&_p]:text-base md:[&_p]:leading-7 md:[&_button]:text-base md:[&_input]:h-14 md:[&_input]:text-base md:[&_label_span]:text-base"
+      />
 
       <p className="absolute inset-x-6 bottom-3 text-center text-xs leading-5 text-white/70">
         Testnet MVP on Arbitrum Sepolia. Signing costs no gas and never moves
