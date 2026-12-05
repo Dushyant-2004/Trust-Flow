@@ -40,6 +40,8 @@ type VerifiedAccount = {
 
 export type OnboardingFlowProps = {
   initialRole?: TrustflowRole;
+  /** Hide the "back to role" control when the host owns the role switch. */
+  roleLocked?: boolean;
   onBusyChange?: (busy: boolean) => void;
   onDone?: () => void;
 };
@@ -94,6 +96,7 @@ function roleLabel(role: TrustflowRole) {
 
 export function OnboardingFlow({
   initialRole,
+  roleLocked,
   onBusyChange,
   onDone,
 }: OnboardingFlowProps) {
@@ -390,7 +393,7 @@ export function OnboardingFlow({
 
       {step === "email" && (
         <div className="mt-6 space-y-4">
-          {role && (
+          {role && !roleLocked && (
             <button
               className="inline-flex items-center gap-1.5 text-sm font-medium text-tf-muted transition hover:text-tf-ink"
               disabled={busy}
@@ -403,24 +406,6 @@ export function OnboardingFlow({
               <ArrowLeft aria-hidden="true" className="size-4" />
               {roleLabel(role)}
             </button>
-          )}
-
-          <GoogleSignIn
-            disabled={busy}
-            onCredential={(credential) => void handleGoogle(credential)}
-            onUnavailable={() =>
-              setNotice("Google sign-in could not load. Use the email code below.")
-            }
-          />
-
-          {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() && (
-            <div className="flex items-center gap-3">
-              <span className="h-px flex-1 bg-tf-ink/10" />
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-tf-muted">
-                or use email
-              </span>
-              <span className="h-px flex-1 bg-tf-ink/10" />
-            </div>
           )}
 
           <label className="block">
@@ -461,6 +446,22 @@ export function OnboardingFlow({
             )}
             {sending ? "Sending code…" : "Send code"}
           </button>
+
+          <div className="flex items-center gap-3">
+            <span className="h-px flex-1 bg-tf-ink/10" />
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-tf-muted">
+              Or continue with
+            </span>
+            <span className="h-px flex-1 bg-tf-ink/10" />
+          </div>
+
+          <GoogleSignIn
+            disabled={busy}
+            onCredential={(credential) => void handleGoogle(credential)}
+            onUnavailable={() =>
+              setNotice("Google sign-in could not load. Use the email code above.")
+            }
+          />
         </div>
       )}
 

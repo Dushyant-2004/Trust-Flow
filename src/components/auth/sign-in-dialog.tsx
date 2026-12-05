@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { OnboardingFlow } from "@/components/auth/onboarding-flow";
+import { AuthSwitchCard } from "@/components/auth/auth-switch-card";
 import type { TrustflowRole } from "@/lib/web3/use-trustflow-role";
 
 export type SignInDialogProps = {
@@ -49,7 +49,7 @@ export function SignInDialog({ open, initialRole, onClose }: SignInDialogProps) 
   return (
     <dialog
       aria-labelledby="trustflow-auth-title"
-      className="m-auto w-[calc(100%-1.5rem)] max-w-[30rem] rounded-2xl border border-tf-line bg-tf-paper p-0 text-tf-ink shadow-[0_30px_90px_rgba(0,0,0,0.55)] backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      className="m-auto max-h-[94svh] w-[calc(100%-1.5rem)] max-w-[920px] overflow-y-auto rounded-[24px] border border-white/15 bg-[linear-gradient(135deg,#667eea_0%,#764ba2_100%)] p-3 text-tf-ink shadow-[0_30px_90px_rgba(0,0,0,0.55)] backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) requestClose();
       }}
@@ -60,24 +60,24 @@ export function SignInDialog({ open, initialRole, onClose }: SignInDialogProps) 
       ref={dialogRef}
     >
       {open && (
-        <div className="relative max-h-[min(90svh,44rem)] overflow-y-auto p-5 sm:p-7">
-          <button
-            aria-label="Close sign in"
-            className="absolute right-4 top-4 z-10 inline-flex size-8 items-center justify-center rounded-full border border-tf-line text-tf-muted transition hover:border-tf-ink/30 hover:text-tf-ink disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={busy}
-            onClick={requestClose}
-            type="button"
-          >
-            <X aria-hidden="true" className="size-4" />
-          </button>
-
-          <div className="mt-6">
-            <OnboardingFlow
-              initialRole={initialRole}
-              onBusyChange={setBusy}
-              onDone={onClose}
-            />
+        <div className="relative">
+          <div className="mb-2 flex justify-end md:absolute md:right-3 md:top-3 md:z-30 md:mb-0">
+            <button
+              aria-label="Close sign in"
+              className="inline-flex size-9 items-center justify-center rounded-full border border-black/10 bg-white/90 text-[#17172a] shadow-md backdrop-blur transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={busy}
+              onClick={requestClose}
+              type="button"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
           </div>
+
+          <AuthSwitchCard
+            initialRole={initialRole}
+            onBusyChange={setBusy}
+            onDone={onClose}
+          />
         </div>
       )}
     </dialog>

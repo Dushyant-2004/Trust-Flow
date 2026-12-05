@@ -1,0 +1,154 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Briefcase, Laptop } from "lucide-react";
+import { OnboardingFlow } from "@/components/auth/onboarding-flow";
+import type { TrustflowRole } from "@/lib/web3/use-trustflow-role";
+import { cn } from "@/lib/utils";
+
+const roleOptions = [
+  { value: "client", label: "Client", icon: Briefcase },
+  { value: "freelancer", label: "Freelancer", icon: Laptop },
+] as const;
+
+/**
+ * The 1200px disc wipes for 700ms. It fully covers the card between ~250ms and
+ * ~430ms, so the flow content swaps and the promo fades in at 330ms — behind
+ * the wipe, never on screen at the same time as the outgoing form.
+ */
+const SWAP_MS = 330;
+
+export type AuthSwitchCardProps = {
+  initialRole?: TrustflowRole;
+  onBusyChange?: (busy: boolean) => void;
+  onDone?: () => void;
+  className?: string;
+};
+
+/**
+ * The sliding sign-in card. Shared by the /signin page and the landing modal so
+ * the two surfaces cannot drift apart. Switching sides slides the violet disc
+ * across the card; the flow content swaps only while the disc covers it, so the
+ * outgoing form and the incoming promo copy are never on screen together.
+ * Verification comes from the server session, never from this local state.
+ */
+export function AuthSwitchCard({
+  initialRole,
+  onBusyChange,
+  onDone,
+  className,
+}: AuthSwitchCardProps) {
+  const [role, setRole] = useState<TrustflowRole>(initialRole ?? "client");
+  const [flowRole, setFlowRole] = useState<TrustflowRole>(role);
+  const [busy, setBusy] = useState(false);
+  const swapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (swapTimer.current) clearTimeout(swapTimer.current);
+    },
+    [],
+  );
+
+  const handleBusyChange = (value: boolean) => {
+    setBusy(value);
+    onBusyChange?.(value);
+  };
+
+  const switchRole = (next: TrustflowRole) => {
+    if (next === role || busy) return;
+    setRole(next);
+    if (swapTimer.current) clearTimeout(swapTimer.current);
+    // ponytail: fixed delay tied to WIPE_MS; retune if the wipe duration changes.
+    swapTimer.current = setTimeout(() => setFlowRole(next), SWAP_MS);
+  };
+
+  return (
+    <div
+      className={cn(
+        "tf-auth-light relative isolate overflow-hidden rounded-[20px] bg-white shadow-[0_25px_50px_rgba(0,0,0,0.2)] md:h-[620px]",
+        className,
+      )}
+    >
+      {/* Narrow screens: the split panels collapse into a role switch. */}
+      <div className="relative z-20 flex gap-2 border-b border-tf-ink/10 p-3 md:hidden">
+        {roleOptions.map(({ value, label, icon: Icon }) => (
+          <button
+            aria-pressed={role === value}
+            className={cn(
+              "inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition",
+              role === value
+                ? "bg-tf-accent text-white shadow-sm"
+                : "bg-tf-ink/[0.04] text-tf-muted hover:text-tf-ink",
+            )}
+            disabled={busy}
+            key={value}
+            onClick={() => switchRole(value)}
+            type="button"
+          >
+            <Icon aria-hidden="true" className="size-4" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/*
+        The violet half: a 1600px disc whose edge is the curve splitting the
+        card. It paints above the form so the wipe hides content mid-switch
+        instead of layering text on text.
+      */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute top-1/2 z-30 hidden h-[1200px] w-[1200px] -translate-y-1/2 rounded-full bg-[linear-gradient(-45deg,#667eea_0%,#764ba2_100%)] transition-all duration-700 ease-in-out md:block",
+          role === "freelancer"
+            ? "right-[52%] translate-x-full"
+            : "right-[48%]",
+        )}
+      />
+
+      <div
+        className={cn(
+          "relative z-20 px-5 py-8 sm:px-8 md:absolute md:top-1/2 md:w-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:px-8 md:py-10",
+          flowRole === "freelancer" ? "md:left-[25%]" : "md:left-[75%]",
+        )}
+      >
+        <div className="md:max-h-[540px] md:overflow-y-auto">
+          <OnboardingFlow
+            initialRole={flowRole}
+            key={flowRole}
+            onBusyChange={handleBusyChange}
+            onDone={onDone}
+            roleLocked
+          />
+        </div>
+      </div>
+
+      {/* Promo panel for the violet half; it fades in once the wipe settles. */}
+      <div
+        className={cn(
+          "absolute inset-y-0 z-40 hidden w-1/2 animate-in flex-col items-center justify-center px-10 text-center text-white duration-200 delay-[330ms] fill-mode-both fade-in md:flex",
+          role === "freelancer" ? "right-0" : "left-0",
+        )}
+        key={role}
+      >
+        <h2 className="text-balance text-2xl font-semibold tracking-tight">
+          {role === "client" ? "Looking for work?" : "Hiring for a project?"}
+        </h2>
+        <p className="mt-3 max-w-[17rem] text-sm leading-6 text-white/85">
+          {role === "client"
+            ? "Take on projects with the budget already locked in escrow before you start."
+            : "Fund the escrow up front and release payment milestone by milestone."}
+        </p>
+        <button
+          className="mt-6 rounded-full border-2 border-white px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={busy}
+          onClick={() => switchRole(role === "freelancer" ? "client" : "freelancer")}
+          type="button"
+        >
+          {role === "freelancer" ? "I'm a client" : "I'm a freelancer"}
+        </button>
+      </div>
+    </div>
+  );
+}

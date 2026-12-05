@@ -98,6 +98,26 @@
   color-scheme: dark;
 }
 
+/*
+ * Light surface for the standalone sign-in card. The onboarding flow is
+ * written against the dark tf-* tokens, so remap them for this subtree instead
+ * of duplicating the whole flow in a second palette.
+ */
+.tf-auth-light {
+  --color-tf-paper: #ffffff;
+  --color-tf-ink: #17172a;
+  --color-tf-muted: #64647a;
+  --color-tf-line: rgba(23, 23, 42, 0.1);
+  --color-tf-accent: #667eea;
+  --color-tf-accent-soft: #764ba2;
+  /* Status colors need darker shades to stay readable on white. */
+  --color-rose-200: #b42318;
+  --color-rose-300: #fda29b;
+  --color-emerald-200: #065f46;
+  --color-emerald-300: #047857;
+  --color-amber-200: #b45309;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
