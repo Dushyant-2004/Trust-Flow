@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { getDb, isBackendConfigured } from "@/lib/server/mongo";
 import { hasAuthSecret } from "@/lib/server/otp-code";
 import type { DbRole } from "@/lib/server/roles";
@@ -70,8 +71,10 @@ export async function createSession(input: { email: string; role: DbRole }) {
 
 /** Reads the session cookie and returns the server-side record, or null. */
 export async function getSession(): Promise<Session | null> {
-  // Always touch cookies first: this is request-bound data, so the response
-  // must never be prerendered with a stale session.
+  // Request-time only: the session check compares expiry against the clock, so
+  // it must never run while a static shell is being prerendered.
+  await connection();
+
   const store = await cookies();
   if (!isAuthConfigured()) return null;
 
@@ -112,12 +115,17 @@ export async function destroySession() {
   const store = await cookies();
   const token = store.get(COOKIE_NAME)?.value;
 
-  if (token && /^[0-9a-f]{64}$/.test(token)) {
-    const db = await getDb();
-    await db
-      .collection<SessionDoc>("sessions")
-      .deleteOne({ _id: hashSessionToken(token) });
-  }
-
+  // Clear the cookie first: signing out must work even if the database is down.
   store.delete(COOKIE_NAME);
+
+  if (token && /^[0-9a-f]{64}$/.test(token)) {
+    try {
+      const db = await getDb();
+      await db
+        .collection<SessionDoc>("sessions")
+        .deleteOne({ _id: hashSessionToken(token) });
+    } catch {
+      // The server record expires on its own; the client token is already gone.
+    }
+  }
 }

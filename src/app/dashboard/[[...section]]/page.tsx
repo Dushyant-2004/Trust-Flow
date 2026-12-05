@@ -3,7 +3,9 @@ import {
   DashboardOverview,
   type ClientSection,
 } from "@/components/dashboard/dashboard-overview";
+import { SessionWalletGuard } from "@/components/auth/session-wallet-guard";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { requireVerifiedSession } from "@/lib/server/dashboard-gate";
 
 const sections: Record<ClientSection, { title: string; description: string }> = {
   projects: {
@@ -55,6 +57,7 @@ export default async function DashboardPage({
   params: Promise<{ section?: string[] }>;
 }) {
   const { section } = await params;
+  await requireVerifiedSession("client");
   const key = section?.[0];
   if (key && !isSection(key)) notFound();
   const current = key && isSection(key) ? key : undefined;
@@ -62,7 +65,9 @@ export default async function DashboardPage({
 
   return (
     <DashboardShell description={meta.description} title={meta.title}>
-      <DashboardOverview section={current} />
+      <SessionWalletGuard>
+        <DashboardOverview section={current} />
+      </SessionWalletGuard>
     </DashboardShell>
   );
 }

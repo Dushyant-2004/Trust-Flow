@@ -238,6 +238,7 @@ export function OnboardingFlow({
         setError(result.message);
         return;
       }
+      if (result.email) setEmail(result.email);
       await sessionQuery.refetch();
       setStep("wallet");
     } catch {

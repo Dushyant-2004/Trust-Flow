@@ -61,7 +61,7 @@ export async function sendOtp(email: string): Promise<SendOtpResult> {
 }
 
 export type AuthResult =
-  | { ok: true }
+  | { ok: true; email?: string }
   | { ok: false; message: string; role?: TrustflowRole };
 
 export async function verifyOtp(input: {
@@ -85,7 +85,12 @@ export async function verifyGoogle(input: {
   role: TrustflowRole;
 }): Promise<AuthResult> {
   const { ok, body } = await postJson("/api/auth/google", input);
-  if (ok) return { ok: true };
+  if (ok) {
+    const session = body.session as { email?: unknown } | undefined;
+    return typeof session?.email === "string"
+      ? { ok: true, email: session.email }
+      : { ok: true };
+  }
   return {
     ok: false,
     message: apiError(body, "Google sign-in failed. Try the email code instead."),

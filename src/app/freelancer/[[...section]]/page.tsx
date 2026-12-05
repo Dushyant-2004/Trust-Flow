@@ -3,7 +3,9 @@ import {
   FreelancerDashboard,
   type FreelancerSection,
 } from "@/components/dashboard/freelancer-dashboard";
+import { SessionWalletGuard } from "@/components/auth/session-wallet-guard";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { requireVerifiedSession } from "@/lib/server/dashboard-gate";
 
 const sections: Record<FreelancerSection, { title: string; description: string }> = {
   projects: {
@@ -55,6 +57,7 @@ export default async function FreelancerPage({
   params: Promise<{ section?: string[] }>;
 }) {
   const { section } = await params;
+  await requireVerifiedSession("freelancer");
   const key = section?.[0];
   if (key && !isSection(key)) notFound();
   const current = key && isSection(key) ? key : undefined;
@@ -66,7 +69,9 @@ export default async function FreelancerPage({
       title={meta.title}
       variant="freelancer"
     >
-      <FreelancerDashboard section={current} />
+      <SessionWalletGuard>
+        <FreelancerDashboard section={current} />
+      </SessionWalletGuard>
     </DashboardShell>
   );
 }

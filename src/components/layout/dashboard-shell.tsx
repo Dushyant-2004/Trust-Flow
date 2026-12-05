@@ -23,6 +23,7 @@ import {
 import { usePathname } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
 import { useAccount } from "wagmi";
+import { ProfileBadges } from "@/components/auth/profile-badges";
 import { PreviewBanner } from "@/components/ui/preview-banner";
 import { WalletConnection } from "@/components/wallet/wallet-connection";
 
@@ -247,7 +248,7 @@ export function DashboardShell({
                 </p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <Link
                 className="inline-flex h-11 items-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.04] px-3.5 text-base font-medium text-tf-ink transition hover:border-tf-ink/50 hover:bg-tf-ink/10 hover:text-tf-ink"
                 href="/"
@@ -255,6 +256,7 @@ export function DashboardShell({
                 <Home aria-hidden="true" className="size-4" />
                 <span className="hidden sm:inline">Home</span>
               </Link>
+              <ProfileBadges />
               <WalletConnection compact />
             </div>
           </div>

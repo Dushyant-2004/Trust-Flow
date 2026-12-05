@@ -68,6 +68,12 @@ export async function POST(request: Request) {
       { status: 429, headers: { ...NO_STORE, "retry-after": "60" } },
     );
   }
+  if (await isRateLimited("auth:wallet:email", session.email, 20, 3600)) {
+    return NextResponse.json(
+      { error: "Too many wallet verification attempts for this account. Try later." },
+      { status: 429, headers: { ...NO_STORE, "retry-after": "3600" } },
+    );
+  }
 
   const wallet = input.address.toLowerCase();
 

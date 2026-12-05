@@ -91,6 +91,13 @@ export async function POST(request: Request) {
 
   const email = normalizeEmail(payload.email);
 
+  if (await isRateLimited("auth:google:email", email, 10, 3600)) {
+    return NextResponse.json(
+      { error: "Too many Google sign-in attempts for this address. Try later." },
+      { status: 429, headers: { ...NO_STORE, "retry-after": "3600" } },
+    );
+  }
+
   try {
     await markEmailVerified(email, input.role);
     await createSession({ email, role: input.role });
