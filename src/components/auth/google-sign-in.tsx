@@ -142,7 +142,7 @@ export function GoogleSignIn({
     return (
       <div className="space-y-1.5">
         <button
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.04] text-sm font-semibold text-tf-ink/70"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-tf-ink/15 bg-tf-ink/[0.04] text-sm font-semibold text-tf-ink/70 md:h-12 md:text-[0.95rem]"
           disabled
           type="button"
         >

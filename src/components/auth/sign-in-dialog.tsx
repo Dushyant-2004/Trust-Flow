@@ -49,7 +49,7 @@ export function SignInDialog({ open, initialRole, onClose }: SignInDialogProps) 
   return (
     <dialog
       aria-labelledby="trustflow-auth-title"
-      className="m-auto max-h-[94svh] w-[calc(100%-1.5rem)] max-w-[920px] overflow-y-auto rounded-[24px] border border-white/15 bg-[linear-gradient(135deg,#667eea_0%,#764ba2_100%)] p-3 text-tf-ink shadow-[0_30px_90px_rgba(0,0,0,0.55)] backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:p-4"
+      className="m-auto max-h-[94svh] w-[calc(100%-1rem)] max-w-[1100px] overflow-y-auto rounded-[24px] border border-white/15 bg-[linear-gradient(135deg,#667eea_0%,#764ba2_100%)] p-2 text-tf-ink shadow-[0_30px_90px_rgba(0,0,0,0.55)] backdrop:bg-black/70 backdrop:backdrop-blur-sm sm:w-[calc(100%-1.5rem)] sm:p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) requestClose();
       }}
@@ -74,6 +74,7 @@ export function SignInDialog({ open, initialRole, onClose }: SignInDialogProps) 
           </div>
 
           <AuthSwitchCard
+            className="md:h-[min(700px,86svh)]"
             initialRole={initialRole}
             onBusyChange={setBusy}
             onDone={onClose}

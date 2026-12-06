@@ -346,12 +346,12 @@ export function OnboardingFlow({
             TRUSTFLOW
           </p>
           <h2
-            className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink sm:text-[1.7rem]"
+            className="mt-2 text-2xl font-semibold tracking-tight text-tf-ink sm:text-[1.7rem] md:text-[1.85rem]"
             id="trustflow-auth-title"
           >
             {copy.title}
           </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-tf-muted">
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-tf-muted md:mt-3 md:text-[0.95rem] md:leading-7">
             {copy.body}
           </p>
         </div>
@@ -409,18 +409,18 @@ export function OnboardingFlow({
           )}
 
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-tf-ink/85">
+            <span className="mb-1.5 block text-sm font-medium text-tf-ink/85 md:text-[0.95rem]">
               Email address
             </span>
             <span className="relative block">
               <Mail
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-tf-muted"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-tf-muted md:size-[1.125rem]"
               />
               <input
                 autoComplete="email"
                 autoFocus
-                className="h-11 w-full rounded-xl border border-tf-ink/15 bg-tf-ink/[0.04] pl-9 pr-3 text-sm text-tf-ink placeholder:text-tf-muted focus:border-tf-accent focus:outline-none"
+                className="h-11 w-full rounded-xl border border-tf-ink/15 bg-tf-ink/[0.04] pl-9 pr-3 text-sm text-tf-ink placeholder:text-tf-muted focus:border-tf-accent focus:outline-none md:h-12 md:pl-10 md:text-base"
                 disabled={busy}
                 onChange={(event) => setEmail(event.target.value)}
                 onKeyDown={(event) => {
@@ -434,7 +434,7 @@ export function OnboardingFlow({
           </label>
 
           <button
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-tf-accent px-4 text-sm font-bold text-white transition hover:bg-tf-accent-soft disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-tf-accent px-4 text-sm font-bold text-white transition hover:bg-tf-accent-soft disabled:cursor-not-allowed disabled:opacity-60 md:h-12 md:text-[0.95rem]"
             disabled={busy}
             onClick={() => void handleSend()}
             type="button"
@@ -485,7 +485,7 @@ export function OnboardingFlow({
               <input
                 aria-label={`Digit ${index + 1} of 6`}
                 autoComplete={index === 0 ? "one-time-code" : "off"}
-                className="h-12 w-full rounded-xl border border-tf-ink/15 bg-tf-ink/[0.04] text-center text-lg font-semibold text-tf-ink focus:border-tf-accent focus:outline-none sm:h-14 sm:text-xl"
+                className="h-12 w-full rounded-xl border border-tf-ink/15 bg-tf-ink/[0.04] text-center text-lg font-semibold text-tf-ink focus:border-tf-accent focus:outline-none sm:h-14 sm:text-xl md:h-16 md:text-2xl"
                 disabled={busy}
                 inputMode="numeric"
                 key={index}
@@ -506,7 +506,7 @@ export function OnboardingFlow({
           </div>
 
           <button
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-tf-accent px-4 text-sm font-bold text-white transition hover:bg-tf-accent-soft disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-tf-accent px-4 text-sm font-bold text-white transition hover:bg-tf-accent-soft disabled:cursor-not-allowed disabled:opacity-60 md:h-12 md:text-[0.95rem]"
             disabled={busy || code.length !== 6}
             onClick={() => void handleVerify()}
             type="button"
@@ -623,12 +623,12 @@ export function OnboardingFlow({
           </span>
           <div>
             <h2
-              className="text-2xl font-semibold tracking-tight text-tf-ink"
+              className="text-2xl font-semibold tracking-tight text-tf-ink md:text-[1.85rem]"
               id="trustflow-auth-title"
             >
               You&apos;re signed in
             </h2>
-            <p className="mt-2 text-sm leading-6 text-tf-muted">
+            <p className="mt-2 text-sm leading-6 text-tf-muted md:text-[0.95rem] md:leading-7">
               Email and wallet are verified. Continue to your{" "}
               {roleLabel(verified.role).toLowerCase()} dashboard.
             </p>
