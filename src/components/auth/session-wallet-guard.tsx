@@ -12,7 +12,8 @@ import { shortenAddress } from "@/lib/web3/wallet-utils";
  * only catches a wallet that changed after sign-in. Connecting a different
  * wallet than the session verified hides the workspace until it is re-verified.
  */
-export function SessionWalletGuard({ children }: { children: ReactNode }) {
+export function SessionWalletGuard({ children }: { children: ReactNode })
+ {
   const { data } = useAuthSession();
   const account = useAccount();
   const { disconnectAsync } = useDisconnect();
