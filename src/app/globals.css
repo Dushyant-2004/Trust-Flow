@@ -104,6 +104,7 @@
  * of duplicating the whole flow in a second palette.
  */
 .tf-auth-light {
+  color-scheme: light;
   --color-tf-paper: #ffffff;
   --color-tf-ink: #17172a;
   --color-tf-muted: #64647a;
@@ -116,6 +117,20 @@
   --color-emerald-200: #065f46;
   --color-emerald-300: #047857;
   --color-amber-200: #b45309;
+}
+
+/*
+ * Chrome autofills fields with the document's dark color-scheme fill and white
+ * text, which turns the light card's input into a grey box. Repaint autofilled
+ * fields with the same subtle tint and dark text the flow expects.
+ */
+.tf-auth-light input:-webkit-autofill,
+.tf-auth-light input:-webkit-autofill:hover,
+.tf-auth-light input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #17172a;
+  caret-color: #17172a;
+  -webkit-box-shadow: 0 0 0 100px #f5f5f7 inset;
+  transition: background-color 9999s ease-in-out 0s;
 }
 
 @layer base {
