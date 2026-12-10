@@ -6,6 +6,11 @@ const GIS_SRC = "https://accounts.google.com/gsi/client";
 
 type CredentialResponse = { credential?: string };
 
+type GoogleSignInRuntime = {
+  clientId: string;
+  onCredential?: (credential: string) => void;
+};
+
 declare global {
   interface Window {
     google?: {
@@ -27,6 +32,7 @@ declare global {
         };
       };
     };
+    __trustflowGoogleSignInRuntime?: GoogleSignInRuntime;
   }
 }
 
@@ -109,16 +115,43 @@ export function GoogleSignIn({
   useEffect(() => {
     if (!clientId || !container.current) return;
     let cancelled = false;
+    let runtime: GoogleSignInRuntime | undefined;
+    const handleCredential = (credential: string) =>
+      credentialRef.current(credential);
 
     loadGis()
       .then(() => {
         if (cancelled || !container.current || !window.google) return;
-        window.google.accounts.id.initialize({
-          client_id: clientId,
-          callback: (response) => {
-            if (response.credential) credentialRef.current(response.credential);
-          },
-        });
+
+        runtime = window.__trustflowGoogleSignInRuntime;
+        if (runtime && runtime.clientId !== clientId) {
+          throw new Error("Google sign-in client ID changed; reload the page.");
+        }
+
+        if (!runtime) {
+          runtime = { clientId, onCredential: handleCredential };
+          window.__trustflowGoogleSignInRuntime = runtime;
+          try {
+            window.google.accounts.id.initialize({
+              client_id: clientId,
+              callback: (response) => {
+                if (response.credential) {
+                  window.__trustflowGoogleSignInRuntime?.onCredential?.(
+                    response.credential,
+                  );
+                }
+              },
+            });
+          } catch (error) {
+            if (window.__trustflowGoogleSignInRuntime === runtime) {
+              delete window.__trustflowGoogleSignInRuntime;
+            }
+            throw error;
+          }
+        } else {
+          runtime.onCredential = handleCredential;
+        }
+
         container.current.replaceChildren();
         window.google.accounts.id.renderButton(container.current, {
           theme: "filled_black",
@@ -133,6 +166,9 @@ export function GoogleSignIn({
 
     return () => {
       cancelled = true;
+      if (runtime?.onCredential === handleCredential) {
+        runtime.onCredential = undefined;
+      }
     };
   }, [clientId]);
 

@@ -18,6 +18,10 @@ const securityHeaders = [
   },
 ];
 
+const googlePopupHeaders = [
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+];
+
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
@@ -32,7 +36,11 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/", headers: googlePopupHeaders },
+      { source: "/signin", headers: googlePopupHeaders },
+    ];
   },
 };
 
