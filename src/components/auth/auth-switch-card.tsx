@@ -38,10 +38,34 @@ export function AuthSwitchCard({
   onDone,
   className,
 }: AuthSwitchCardProps) {
-  const [role, setRole] = useState<TrustflowRole>(initialRole ?? "client");
-  const [flowRole, setFlowRole] = useState<TrustflowRole>(role);
+  const [role, setRole] = useState<TrustflowRole | undefined>(initialRole);
+  const [flowRole, setFlowRole] = useState<TrustflowRole | undefined>(initialRole);
+  const [preview, setPreview] = useState<TrustflowRole>("client");
   const [busy, setBusy] = useState(false);
   const swapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // No initial role means the flow starts on its "choose a role" step; the
+  // card still shows the client side until a role is picked.
+  const displayRole = role ?? "client";
+
+  // Until a role is picked, the promo half alternates between the two pitches
+  // so a visitor sees both. Once a role exists (card click or promo button),
+  // it stays on that side.
+  useEffect(() => {
+    if (role) return;
+    const timer = setInterval(
+      () =>
+        setPreview((current) => (current === "client" ? "freelancer" : "client")),
+      4500,
+    );
+    return () => clearInterval(timer);
+  }, [role]);
+
+  // Normal mode advertises the other role; the chooser entry rotates both.
+  const pitchRole = role
+    ? displayRole === "client"
+      ? "freelancer"
+      : "client"
+    : preview;
 
   useEffect(
     () => () => {
@@ -74,10 +98,10 @@ export function AuthSwitchCard({
       <div className="relative z-20 flex gap-2 border-b border-tf-ink/10 p-3 md:hidden">
         {roleOptions.map(({ value, label, icon: Icon }) => (
           <button
-            aria-pressed={role === value}
+            aria-pressed={displayRole === value}
             className={cn(
               "inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition",
-              role === value
+              displayRole === value
                 ? "bg-tf-accent text-white shadow-sm"
                 : "bg-tf-ink/[0.04] text-tf-muted hover:text-tf-ink",
             )}
@@ -102,7 +126,7 @@ export function AuthSwitchCard({
         aria-hidden="true"
         className={cn(
           "pointer-events-none absolute top-1/2 z-30 hidden aspect-square w-[160%] -translate-y-1/2 rounded-full bg-[linear-gradient(-45deg,#667eea_0%,#764ba2_100%)] transition-all duration-700 ease-in-out md:block",
-          role === "freelancer"
+          displayRole === "freelancer"
             ? "right-[52%] translate-x-full"
             : "right-[48%]",
         )}
@@ -120,6 +144,7 @@ export function AuthSwitchCard({
             key={flowRole}
             onBusyChange={handleBusyChange}
             onDone={onDone}
+            onRoleChange={switchRole}
             roleLocked
           />
         </div>
@@ -129,26 +154,31 @@ export function AuthSwitchCard({
       <div
         className={cn(
           "absolute inset-y-0 z-40 hidden w-1/2 animate-in flex-col items-center justify-center px-10 text-center text-white duration-200 delay-[330ms] fill-mode-both fade-in md:flex md:px-14",
-          role === "freelancer" ? "right-0" : "left-0",
+          displayRole === "freelancer" ? "right-0" : "left-0",
         )}
-        key={role}
+        key={displayRole}
       >
-        <h2 className="text-balance text-2xl font-semibold tracking-tight md:text-3xl">
-          {role === "client" ? "Looking for work?" : "Hiring for a project?"}
-        </h2>
-        <p className="mt-3 max-w-[17rem] text-sm leading-6 text-white/85 md:mt-4 md:max-w-[19rem] md:text-base md:leading-7">
-          {role === "client"
-            ? "Take on projects with the budget already locked in escrow before you start."
-            : "Fund the escrow up front and release payment milestone by milestone."}
-        </p>
-        <button
-          className="mt-6 rounded-full border-2 border-white px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60 md:px-7 md:py-3 md:text-sm"
-          disabled={busy}
-          onClick={() => switchRole(role === "freelancer" ? "client" : "freelancer")}
-          type="button"
+        <div
+          className="flex animate-in flex-col items-center duration-500 fade-in"
+          key={pitchRole}
         >
-          {role === "freelancer" ? "I'm a client" : "I'm a freelancer"}
-        </button>
+          <h2 className="text-balance text-2xl font-semibold tracking-tight md:text-3xl">
+            {pitchRole === "freelancer" ? "Looking for work?" : "Hiring for a project?"}
+          </h2>
+          <p className="mt-3 max-w-[17rem] text-sm leading-6 text-white/85 md:mt-4 md:max-w-[19rem] md:text-base md:leading-7">
+            {pitchRole === "freelancer"
+              ? "Take on projects with the budget already locked in escrow before you start."
+              : "Fund the escrow up front and release payment milestone by milestone."}
+          </p>
+          <button
+            className="mt-6 rounded-full border-2 border-white px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60 md:px-7 md:py-3 md:text-sm"
+            disabled={busy}
+            onClick={() => switchRole(pitchRole)}
+            type="button"
+          >
+            {pitchRole === "freelancer" ? "I'm a freelancer" : "I'm a client"}
+          </button>
+        </div>
       </div>
     </div>
   );

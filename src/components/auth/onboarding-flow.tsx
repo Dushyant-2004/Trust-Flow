@@ -42,6 +42,8 @@ export type OnboardingFlowProps = {
   initialRole?: TrustflowRole;
   /** Hide the "back to role" control when the host owns the role switch. */
   roleLocked?: boolean;
+  /** Lets the host mirror a role picked on the in-flow role step. */
+  onRoleChange?: (role: TrustflowRole) => void;
   onBusyChange?: (busy: boolean) => void;
   onDone?: () => void;
 };
@@ -97,6 +99,7 @@ function roleLabel(role: TrustflowRole) {
 export function OnboardingFlow({
   initialRole,
   roleLocked,
+  onRoleChange,
   onBusyChange,
   onDone,
 }: OnboardingFlowProps) {
@@ -133,12 +136,16 @@ export function OnboardingFlow({
   // sync once from async data, and avoids an effect that renders twice. A
   // session whose wallet does not match the connected account falls back to
   // the wallet step: switching wallets requires re-verifying.
-  if (!resumed && sessionQuery.data) {
+  //
+  // Only resume for the role the visitor actually picked. Without this guard a
+  // stored freelancer session hijacks a click on "I'm a Client" (and the navbar
+  // role chooser), showing "Signing in as a Freelancer".
+  if (!resumed && sessionQuery.data && initialRole) {
     const session = sessionQuery.data;
     const settled =
       account.status !== "connecting" && account.status !== "reconnecting";
 
-    if (session.authenticated && session.role && settled) {
+    if (session.authenticated && session.role === initialRole && settled) {
       const walletMatches =
         Boolean(session.wallet) &&
         Boolean(account.address) &&
@@ -365,6 +372,7 @@ export function OnboardingFlow({
               key={value}
               onClick={() => {
                 setRole(value);
+                onRoleChange?.(value);
                 setError("");
                 setNotice("");
                 setStep("email");
