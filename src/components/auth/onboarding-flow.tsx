@@ -22,6 +22,7 @@ import {
   verifyWallet,
 } from "@/lib/auth/client";
 import { useAuthSession } from "@/lib/auth/use-session";
+import { fetchFreelancerProfile } from "@/lib/freelancer-profile-client";
 import { requestRoleChallenge } from "@/lib/web3/role-claims";
 import {
   setTrustflowRole,
@@ -119,6 +120,7 @@ export function OnboardingFlow({
   const [verifying, setVerifying] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [walletBusy, setWalletBusy] = useState(false);
+  const [continueBusy, setContinueBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [verified, setVerified] = useState<VerifiedAccount>();
 
@@ -305,12 +307,29 @@ export function OnboardingFlow({
     }
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     const finalRole = verified?.role ?? role;
-    if (!finalRole) return;
+    if (!finalRole || continueBusy) return;
     setTrustflowRole(finalRole);
+
+    if (finalRole === "freelancer") {
+      // New freelancers set up a profile before the dashboard. If the lookup
+      // fails, the profile page still shows setup or the saved profile.
+      setContinueBusy(true);
+      let destination = "/freelancer/profile";
+      try {
+        const existing = await fetchFreelancerProfile();
+        if (existing) destination = "/freelancer";
+      } catch {
+        // keep the profile page as the safe destination
+      }
+      onDone?.();
+      router.push(destination);
+      return;
+    }
+
     onDone?.();
-    router.push(finalRole === "freelancer" ? "/freelancer" : "/dashboard");
+    router.push("/dashboard");
   };
 
   const setDigit = (index: number, raw: string) => {
@@ -667,12 +686,21 @@ export function OnboardingFlow({
           </ul>
 
           <button
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-tf-accent px-4 text-base font-bold text-white transition hover:bg-tf-accent-soft"
-            onClick={handleContinue}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-tf-accent px-4 text-base font-bold text-white transition hover:bg-tf-accent-soft disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={continueBusy}
+            onClick={() => void handleContinue()}
             type="button"
           >
-            Continue to dashboard
-            <ArrowRight aria-hidden="true" className="size-4" />
+            {continueBusy ? (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            ) : (
+              <ArrowRight aria-hidden="true" className="size-4" />
+            )}
+            {continueBusy
+              ? "Opening…"
+              : verified.role === "freelancer"
+                ? "Continue"
+                : "Continue to dashboard"}
           </button>
         </div>
       )}

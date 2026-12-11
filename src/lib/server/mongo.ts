@@ -43,6 +43,10 @@ async function createIndexes(db: Db) {
     db.collection("email_otps").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     // One verified profile per wallet, but only once a wallet is linked.
     db.collection("users").createIndex({ wallet: 1 }, { unique: true, sparse: true }),
+    // Usernames are unique regardless of casing.
+    db
+      .collection("freelancer_profiles")
+      .createIndex({ usernameLower: 1 }, { unique: true }),
   ]);
 }
 

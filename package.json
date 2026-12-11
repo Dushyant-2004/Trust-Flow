@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test:metadata": "node --experimental-strip-types --test scripts/test-refund-metadata.mjs",
     "test:predicates": "node --experimental-strip-types --test scripts/test-escrow-predicates.mjs",
-    "test:auth": "node --experimental-strip-types --test scripts/test-auth.mjs"
+    "test:auth": "node --experimental-strip-types --test scripts/test-auth.mjs",
+    "test:profile": "node --experimental-strip-types --test scripts/test-profile.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

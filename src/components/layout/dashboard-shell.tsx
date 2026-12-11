@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Settings,
   ShieldCheck,
+  UserRound,
   X,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -70,6 +71,7 @@ const freelancerNavigation: NavGroup[] = [
     label: "Workspace",
     items: [
       { label: "Overview", href: "/freelancer", icon: LayoutDashboard, exact: true },
+      { label: "Profile", href: "/freelancer/profile", icon: UserRound },
       { label: "My Projects", href: "/freelancer/projects", icon: Briefcase },
       { label: "Active Escrows", href: "/freelancer/active", icon: ArrowUpRight },
       { label: "Submit Milestone", href: "/freelancer/submit", icon: FileUp },
