@@ -4,6 +4,13 @@ import {
   MAX_AVATAR_CHARS,
   validateFreelancerProfile,
 } from "../src/lib/freelancer-profile.ts";
+import {
+  directoryHref,
+  escapeRegex,
+  formatDirectoryRate,
+  freelancerProfileHref,
+  parseDirectoryParams,
+} from "../src/lib/freelancer-directory.ts";
 
 const base = {
   username: "  dushy_dev ",
@@ -100,4 +107,72 @@ test("accepts only small base64 images as the photo", () => {
 test("rejects a short bio and unknown rate type", () => {
   assert.equal(validateFreelancerProfile({ ...base, bio: "hi" }).ok, false);
   assert.equal(validateFreelancerProfile({ ...base, rateType: "weekly" }).ok, false);
+});
+
+test("normalizes directory query parameters", () => {
+  const params = parseDirectoryParams({
+    q: "  react   dev ",
+    skill: "  Solidity ",
+    rateType: "hourly",
+    rateMax: "45.567",
+    page: "3",
+  });
+
+  assert.deepEqual(params, {
+    q: "react dev",
+    skill: "Solidity",
+    rateType: "hourly",
+    rateMax: 45.57,
+    page: 3,
+  });
+});
+
+test("drops malformed directory filters instead of failing", () => {
+  const params = parseDirectoryParams({
+    q: ["first", "second"],
+    skill: "x".repeat(40),
+    rateType: "weekly",
+    rateMax: "-5",
+    page: "0",
+  });
+
+  assert.equal(params.q, "first");
+  assert.equal(params.skill, "x".repeat(30));
+  assert.equal(params.rateType, undefined);
+  assert.equal(params.rateMax, undefined);
+  assert.equal(params.page, 1);
+
+  for (const rateMax of ["1e3", "1000001", "abc", ""]) {
+    assert.equal(parseDirectoryParams({ rateMax }).rateMax, undefined, rateMax);
+  }
+});
+
+test("escapes user text before it reaches a Mongo regex", () => {
+  assert.equal(escapeRegex("a.b*c(d)"), "a\\.b\\*c\\(d\\)");
+  assert.equal(escapeRegex("plain"), "plain");
+});
+
+test("builds directory links that keep the current filters", () => {
+  const params = parseDirectoryParams({
+    q: "solidity",
+    skill: "React",
+    rateType: "project",
+    rateMax: "900",
+    page: "2",
+  });
+
+  assert.equal(
+    directoryHref(params, 3),
+    "/dashboard/freelancers?q=solidity&skill=React&rateType=project&rateMax=900&page=3",
+  );
+  assert.equal(directoryHref(parseDirectoryParams({}), 1), "/dashboard/freelancers");
+  assert.equal(
+    freelancerProfileHref("dushy_dev"),
+    "/dashboard/freelancers/dushy_dev",
+  );
+});
+
+test("formats directory rates the same way as the profile page", () => {
+  assert.equal(formatDirectoryRate("hourly", 45), "$45/hr");
+  assert.equal(formatDirectoryRate("project", 1250.5), "$1,250.5 per project");
 });

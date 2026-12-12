@@ -1,8 +1,15 @@
+import type { Filter } from "mongodb";
 import type {
   FreelanceRateType,
   FreelancerProfile,
   FreelancerProfileInput,
 } from "@/lib/freelancer-profile";
+import {
+  DIRECTORY_PAGE_SIZE,
+  escapeRegex,
+  type DirectoryFreelancer,
+  type DirectoryQueryParams,
+} from "@/lib/freelancer-directory";
 import { getDb } from "@/lib/server/mongo";
 
 /**
@@ -63,6 +70,126 @@ export async function getFreelancerProfile(
     .collection<FreelancerProfileDoc>(COLLECTION)
     .findOne({ _id: email });
   return doc ? toStoredProfile(doc) : null;
+}
+
+/**
+ * Fields a public directory view may see. `_id` (the email), `usernameLower`,
+ * and the wallet address stay in the database; the wallet is read only to
+ * derive `walletVerified`.
+ */
+const PUBLIC_PROJECTION = {
+  username: 1,
+  avatarUrl: 1,
+  title: 1,
+  skills: 1,
+  bio: 1,
+  rateType: 1,
+  rateAmount: 1,
+  portfolioUrl: 1,
+  githubUrl: 1,
+  wallet: 1,
+} as const;
+
+type PublicProfileDoc = Pick<
+  FreelancerProfileDoc,
+  keyof typeof PUBLIC_PROJECTION
+>;
+
+function toDirectoryProfile(doc: PublicProfileDoc): DirectoryFreelancer {
+  return {
+    username: doc.username,
+    avatarUrl: doc.avatarUrl,
+    title: doc.title,
+    skills: doc.skills,
+    bio: doc.bio,
+    rateType: doc.rateType,
+    rateAmount: doc.rateAmount,
+    portfolioUrl: doc.portfolioUrl,
+    githubUrl: doc.githubUrl,
+    // Profiles can only be saved from a wallet-verified session, so a stored
+    // wallet is the server-side proof the badge claims.
+    walletVerified: Boolean(doc.wallet),
+  };
+}
+
+/** Builds the Mongo filter for already-validated directory parameters. */
+function directoryFilter(
+  params: DirectoryQueryParams,
+): Filter<FreelancerProfileDoc> {
+  const clauses: Filter<FreelancerProfileDoc>[] = [];
+
+  if (params.q) {
+    const pattern = escapeRegex(params.q);
+    clauses.push({
+      $or: [
+        { username: { $regex: pattern, $options: "i" } },
+        { title: { $regex: pattern, $options: "i" } },
+      ],
+    });
+  }
+  if (params.skill) {
+    clauses.push({
+      skills: { $regex: `^${escapeRegex(params.skill)}$`, $options: "i" },
+    });
+  }
+  if (params.rateType) {
+    clauses.push({ rateType: params.rateType });
+  }
+  if (params.rateMax !== undefined) {
+    clauses.push({ rateAmount: { $lte: params.rateMax } });
+  }
+
+  return clauses.length > 0 ? { $and: clauses } : {};
+}
+
+export type DirectoryPage = {
+  items: DirectoryFreelancer[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** One page of public profiles. The email and wallet never leave the server. */
+export async function listFreelancerDirectory(
+  params: DirectoryQueryParams,
+): Promise<DirectoryPage> {
+  const db = await getDb();
+  const collection = db.collection<FreelancerProfileDoc>(COLLECTION);
+  const filter = directoryFilter(params);
+
+  const total = await collection.countDocuments(filter);
+  // Keep a shared link with an out-of-range page on the last real page.
+  const page = Math.min(
+    params.page,
+    Math.max(1, Math.ceil(total / DIRECTORY_PAGE_SIZE)),
+  );
+  const docs = await collection
+    .find(filter, { projection: PUBLIC_PROJECTION })
+    .sort({ updatedAt: -1 })
+    .skip((page - 1) * DIRECTORY_PAGE_SIZE)
+    .limit(DIRECTORY_PAGE_SIZE)
+    .toArray();
+
+  return {
+    items: docs.map(toDirectoryProfile),
+    total,
+    page,
+    pageSize: DIRECTORY_PAGE_SIZE,
+  };
+}
+
+/** Case-insensitive public lookup by the unique `usernameLower` index. */
+export async function getPublicFreelancerProfile(
+  username: string,
+): Promise<DirectoryFreelancer | null> {
+  const normalized = username.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const db = await getDb();
+  const doc = await db
+    .collection<FreelancerProfileDoc>(COLLECTION)
+    .findOne({ usernameLower: normalized }, { projection: PUBLIC_PROJECTION });
+  return doc ? toDirectoryProfile(doc) : null;
 }
 
 export type SaveProfileResult =

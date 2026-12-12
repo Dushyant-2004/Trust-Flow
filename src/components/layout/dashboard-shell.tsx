@@ -19,6 +19,7 @@ import {
   Settings,
   ShieldCheck,
   UserRound,
+  Users,
   X,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -47,6 +48,7 @@ const clientNavigation: NavGroup[] = [
     items: [
       { label: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
       { label: "Escrow Projects", href: "/dashboard/projects", icon: Briefcase },
+      { label: "Freelancers", href: "/dashboard/freelancers", icon: Users },
     ],
   },
   {
