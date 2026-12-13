@@ -3,6 +3,7 @@ import { ArrowRight, CalendarClock, Inbox, Layers } from "lucide-react";
 import { InvitationStatusBadge } from "@/components/invitations/invitation-status-badge";
 import {
   formatInvitationDate,
+  formatInvitationDay,
 } from "@/lib/invitation";
 import type { InvitationSummary } from "@/lib/server/invitations";
 
@@ -60,7 +61,7 @@ export function InvitationList({
                   Deadline
                 </dt>
                 <dd className="mt-0.5 text-tf-ink/85">
-                  {formatInvitationDate(invitation.deadline)}
+                  {formatInvitationDay(invitation.deadline)}
                 </dd>
               </div>
             </dl>

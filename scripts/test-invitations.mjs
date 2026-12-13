@@ -138,6 +138,37 @@ test("validates deadlines: future, chronological and within the project", () => 
   });
   assert.equal(outsideProject.ok, false);
   if (!outsideProject.ok) assert.ok(outsideProject.errors["milestones.0.deadline"]);
+
+  // Date-only deadlines (what the form submits) cover the end of the UTC day.
+  const dayOnly = (days) =>
+    new Date(Date.now() + days * day).toISOString().slice(0, 10);
+
+  const dateOnly = validateInvitationInput({
+    ...base,
+    deadline: dayOnly(20),
+    milestones: [{ ...baseMilestone, deadline: dayOnly(10) }],
+  });
+  assert.equal(dateOnly.ok, true);
+  if (dateOnly.ok) {
+    assert.match(dateOnly.value.milestones[0].deadline, /T23:59:59\.999Z$/);
+    assert.match(dateOnly.value.deadline, /T23:59:59\.999Z$/);
+  }
+
+  const sameDay = validateInvitationInput({
+    ...base,
+    deadline: dayOnly(10),
+    milestones: [{ ...baseMilestone, deadline: dayOnly(10) }],
+  });
+  assert.equal(sameDay.ok, true, "milestone may end on the project deadline day");
+
+  const dateOnlyBackwards = validateInvitationInput({
+    ...base,
+    milestones: [
+      { ...baseMilestone, deadline: dayOnly(15) },
+      { ...baseMilestone, title: "Build", amount: "0", deadline: dayOnly(5) },
+    ],
+  });
+  assert.equal(dateOnlyBackwards.ok, false);
 });
 
 test("validates text fields and the fixed escrow currency", () => {

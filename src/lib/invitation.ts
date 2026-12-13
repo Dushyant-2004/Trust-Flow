@@ -135,7 +135,12 @@ function normalizeAmount(
 
 function normalizeDeadline(value: unknown): Date | null {
   if (typeof value !== "string" || !value.trim()) return null;
-  const date = new Date(value);
+  const raw = value.trim();
+  // Deadlines are day precision: a bare YYYY-MM-DD covers the end of that UTC
+  // day, so a project/milestone due "today" is still valid.
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? new Date(`${raw}T23:59:59.999Z`)
+    : new Date(raw);
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
@@ -265,4 +270,11 @@ export function formatInvitationDate(iso: string) {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
   return `${date.toISOString().replace("T", " ").slice(0, 16)} UTC`;
+}
+
+/** Date-only variant, used for the project deadline. */
+export function formatInvitationDay(iso: string) {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return iso;
+  return date.toISOString().slice(0, 10);
 }

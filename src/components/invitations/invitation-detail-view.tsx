@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { InvitationStatusBadge } from "@/components/invitations/invitation-status-badge";
-import { formatInvitationDate } from "@/lib/invitation";
+import { formatInvitationDate, formatInvitationDay } from "@/lib/invitation";
 import type { InvitationDetail } from "@/lib/server/invitations";
 
 type InvitationRole = "client" | "freelancer";
@@ -149,7 +149,7 @@ export function InvitationDetailView({
                   Project deadline
                 </dt>
                 <dd className="mt-1 text-tf-ink/85">
-                  {formatInvitationDate(invitation.deadline)}
+                  {formatInvitationDay(invitation.deadline)}
                 </dd>
               </div>
               <div>

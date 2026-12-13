@@ -39,8 +39,10 @@ const inputClass =
   "w-full rounded-xl border border-tf-ink/15 bg-tf-ink/[0.04] px-3 text-sm text-tf-ink placeholder:text-tf-muted focus:border-tf-accent focus:outline-none disabled:opacity-60";
 const invalidClass = "border-rose-300/60";
 
-function toIso(localValue: string) {
-  const date = new Date(localValue);
+/** Date-only inputs: the deadline covers the end of the chosen UTC day. */
+function toIsoDay(localDate: string) {
+  if (!localDate) return "";
+  const date = new Date(`${localDate}T23:59:59.999Z`);
   return Number.isFinite(date.getTime()) ? date.toISOString() : "";
 }
 
@@ -140,12 +142,12 @@ export function InviteForm({
       description: values.description,
       budget: values.budget,
       currency: INVITATION_CURRENCY,
-      deadline: toIso(values.deadline),
+      deadline: toIsoDay(values.deadline),
       milestones: milestones.map((milestone) => ({
         title: milestone.title,
         description: milestone.description,
         amount: milestone.amount,
-        deadline: toIso(milestone.deadline),
+        deadline: toIsoDay(milestone.deadline),
       })),
     });
 
@@ -309,7 +311,7 @@ export function InviteForm({
                 )}
                 disabled={saving}
                 onChange={(event) => update("deadline", event.target.value)}
-                type="datetime-local"
+                type="date"
                 value={values.deadline}
               />
               {fieldError("deadline") && (
@@ -452,7 +454,7 @@ export function InviteForm({
                             event.target.value,
                           )
                         }
-                        type="datetime-local"
+                        type="date"
                         value={milestone.deadline}
                       />
                       {fieldError(`milestones.${index}.deadline`) && (
