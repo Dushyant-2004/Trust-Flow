@@ -13,6 +13,7 @@ import {
   Home,
   LayoutDashboard,
   LifeBuoy,
+  Mail,
   Menu,
   Plus,
   RotateCcw,
@@ -57,6 +58,7 @@ const clientNavigation: NavGroup[] = [
       { label: "Pending Approvals", href: "/dashboard/approvals", icon: CheckCheck },
       { label: "Transactions", href: "/dashboard/transactions", icon: ArrowLeftRight },
       { label: "Refund History", href: "/dashboard/refunds", icon: RotateCcw },
+      { label: "My Invitations", href: "/dashboard/invitations", icon: Mail },
     ],
   },
   {
@@ -74,6 +76,7 @@ const freelancerNavigation: NavGroup[] = [
     items: [
       { label: "Overview", href: "/freelancer", icon: LayoutDashboard, exact: true },
       { label: "Profile", href: "/freelancer/profile", icon: UserRound },
+      { label: "Invitations", href: "/freelancer/invitations", icon: Mail },
       { label: "My Projects", href: "/freelancer/projects", icon: Briefcase },
       { label: "Active Escrows", href: "/freelancer/active", icon: ArrowUpRight },
       { label: "Submit Milestone", href: "/freelancer/submit", icon: FileUp },

@@ -47,6 +47,15 @@ async function createIndexes(db: Db) {
     db
       .collection("freelancer_profiles")
       .createIndex({ usernameLower: 1 }, { unique: true }),
+    // Invitation inboxes, plus one Pending invitation per project title per pair.
+    db.collection("invitations").createIndex({ clientEmail: 1, updatedAt: -1 }),
+    db
+      .collection("invitations")
+      .createIndex({ freelancerEmail: 1, updatedAt: -1 }),
+    db.collection("invitations").createIndex(
+      { clientEmail: 1, freelancerEmail: 1, titleLower: 1 },
+      { unique: true, partialFilterExpression: { status: "pending" } },
+    ),
   ]);
 }
 

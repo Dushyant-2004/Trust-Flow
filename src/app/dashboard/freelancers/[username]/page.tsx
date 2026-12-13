@@ -4,11 +4,15 @@ import {
   ArrowLeft,
   ExternalLink,
   GitBranch,
+  Send,
   ShieldCheck,
 } from "lucide-react";
 import { FreelancerAvatar } from "@/components/directory/freelancer-card";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { formatDirectoryRate } from "@/lib/freelancer-directory";
+import {
+  freelancerInviteHref,
+  formatDirectoryRate,
+} from "@/lib/freelancer-directory";
 import { requireVerifiedSession } from "@/lib/server/dashboard-gate";
 import { getPublicFreelancerProfile } from "@/lib/server/freelancer-profiles";
 
@@ -71,6 +75,13 @@ export default async function FreelancerDetailPage({
                   Verified wallet
                 </span>
               )}
+              <Link
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-tf-accent px-4 text-sm font-bold text-white transition hover:bg-tf-accent-soft"
+                href={freelancerInviteHref(freelancer.username)}
+              >
+                <Send aria-hidden="true" className="size-4" />
+                Invite to Project
+              </Link>
             </div>
           </div>
 

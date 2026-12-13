@@ -192,6 +192,34 @@ export async function getPublicFreelancerProfile(
   return doc ? toDirectoryProfile(doc) : null;
 }
 
+/**
+ * Server-only identity for an invitation target. The email is the profile `_id`
+ * and the wallet was copied from a wallet-verified session at save time.
+ */
+export type FreelancerIdentity = {
+  email: string;
+  username: string;
+  wallet: string;
+};
+
+export async function getFreelancerIdentityByUsername(
+  username: string,
+): Promise<FreelancerIdentity | null> {
+  const normalized = username.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const db = await getDb();
+  const doc = await db
+    .collection<FreelancerProfileDoc>(COLLECTION)
+    .findOne(
+      { usernameLower: normalized },
+      { projection: { _id: 1, username: 1, wallet: 1 } },
+    );
+  return doc
+    ? { email: doc._id, username: doc.username, wallet: doc.wallet }
+    : null;
+}
+
 export type SaveProfileResult =
   | { ok: true; profile: StoredFreelancerProfile }
   | { ok: false; status: 409; error: string };

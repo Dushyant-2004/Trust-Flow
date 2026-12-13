@@ -106,6 +106,11 @@ export function freelancerProfileHref(username: string) {
   return `/dashboard/freelancers/${encodeURIComponent(username)}`;
 }
 
+/** Invitation form for one public profile. */
+export function freelancerInviteHref(username: string) {
+  return `${freelancerProfileHref(username)}/invite`;
+}
+
 /** `$45/hr` or `$900 per project`, matching the freelancer profile page. */
 export function formatDirectoryRate(
   rateType: FreelanceRateType,
