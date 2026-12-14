@@ -189,7 +189,7 @@ export function DealForm({
         )}
       </label>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="space-y-3">
         <label className="block">
           <span className={labelClass}>Budget (USDC)</span>
           <input
@@ -205,19 +205,14 @@ export function DealForm({
           />
         </label>
         <label className="block">
-          <span className={labelClass}>Currency</span>
-          <input
-            className={cn(inputClass, "h-10 opacity-70")}
-            disabled
-            readOnly
-            value={`${DEAL_CURRENCY} (fixed)`}
-          />
-        </label>
-        <label className="block">
           <span className={labelClass}>Project deadline</span>
           <input
             aria-invalid={Boolean(fieldError("deadline")) || undefined}
-            className={cn(inputClass, "h-10", fieldError("deadline") && invalidClass)}
+            className={cn(
+              inputClass,
+              "h-10 min-w-0 text-left",
+              fieldError("deadline") && invalidClass,
+            )}
             disabled={saving}
             onChange={(event) => setValues({ ...values, deadline: event.target.value })}
             type="date"
@@ -281,7 +276,7 @@ export function DealForm({
                 <Trash2 aria-hidden="true" className="size-3.5" />
               </button>
             </div>
-            <div className="grid gap-2 sm:grid-cols-[1.2fr_0.6fr_0.8fr]">
+            <div className="grid gap-2 sm:grid-cols-2">
               <input
                 aria-label={`Milestone ${index + 1} title`}
                 aria-invalid={
@@ -308,25 +303,25 @@ export function DealForm({
                 onChange={(event) =>
                   updateMilestone(milestone.id, "amount", event.target.value)
                 }
-                placeholder="USDC"
+                placeholder="Amount in USDC"
                 step="any"
                 type="number"
                 value={milestone.amount}
               />
-              <input
-                aria-label={`Milestone ${index + 1} deadline`}
-                aria-invalid={
-                  Boolean(fieldError(`milestones.${index}.deadline`)) || undefined
-                }
-                className={cn(inputClass, "h-9")}
-                disabled={saving}
-                onChange={(event) =>
-                  updateMilestone(milestone.id, "deadline", event.target.value)
-                }
-                type="date"
-                value={milestone.deadline}
-              />
             </div>
+            <input
+              aria-label={`Milestone ${index + 1} deadline`}
+              aria-invalid={
+                Boolean(fieldError(`milestones.${index}.deadline`)) || undefined
+              }
+              className={cn(inputClass, "h-9 min-w-0 text-left")}
+              disabled={saving}
+              onChange={(event) =>
+                updateMilestone(milestone.id, "deadline", event.target.value)
+              }
+              type="date"
+              value={milestone.deadline}
+            />
             <textarea
               aria-label={`Milestone ${index + 1} description`}
               aria-invalid={
