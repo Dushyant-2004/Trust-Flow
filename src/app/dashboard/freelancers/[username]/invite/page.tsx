@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
-import { InviteForm } from "@/components/invitations/invite-form";
+import { ChatRequestForm } from "@/components/messaging/chat-request-form";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { requireVerifiedSession } from "@/lib/server/dashboard-gate";
 import { getPublicFreelancerProfile } from "@/lib/server/freelancer-profiles";
 
 export const metadata = {
-  title: "Invite freelancer",
+  title: "Invite to chat",
 };
 
 // The page reads the session cookie and the freelancer profile.
@@ -23,10 +23,10 @@ export default async function InviteFreelancerPage({
 
   return (
     <DashboardShell
-      description="Propose a budget, deadline and milestones to this freelancer"
-      title={`Invite @${freelancer.username}`}
+      description="Start a private conversation about this project"
+      title={`Invite @${freelancer.username} to chat`}
     >
-      <InviteForm
+      <ChatRequestForm
         freelancerTitle={freelancer.title}
         freelancerUsername={freelancer.username}
       />

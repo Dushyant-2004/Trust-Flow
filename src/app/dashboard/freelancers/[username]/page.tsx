@@ -4,7 +4,7 @@ import {
   ArrowLeft,
   ExternalLink,
   GitBranch,
-  Send,
+  MessageSquarePlus,
   ShieldCheck,
 } from "lucide-react";
 import { FreelancerAvatar } from "@/components/directory/freelancer-card";
@@ -79,8 +79,8 @@ export default async function FreelancerDetailPage({
                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-tf-accent px-4 text-sm font-bold text-white transition hover:bg-tf-accent-soft"
                 href={freelancerInviteHref(freelancer.username)}
               >
-                <Send aria-hidden="true" className="size-4" />
-                Invite to Project
+                <MessageSquarePlus aria-hidden="true" className="size-4" />
+                Invite to Chat
               </Link>
             </div>
           </div>

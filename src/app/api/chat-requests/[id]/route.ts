@@ -1,24 +1,20 @@
 import { NextResponse } from "next/server";
-import { invitationActionRole, isInvitationAction } from "@/lib/invitation";
+import { isChatRequestAction } from "@/lib/messaging";
 import { requireApiSession } from "@/lib/server/api-guard";
 import { isRateLimited, readJsonBody } from "@/lib/server/http";
-import { transitionInvitation } from "@/lib/server/invitations";
+import { respondToRequest } from "@/lib/server/messaging";
 
 const NO_STORE = { "cache-control": "no-store" } as const;
-const MAX_BODY_BYTES = 4 * 1024;
+const MAX_BODY_BYTES = 2 * 1024;
 
 type Context = { params: Promise<{ id: string }> };
 
-/**
- * Accept or reject as the invited freelancer, or cancel as the sending client.
- * The action names the role that may perform it; ownership is re-checked
- * against the stored invitation.
- */
+/** The invited freelancer accepts (creating the conversation) or rejects. */
 export async function PATCH(request: Request, { params }: Context) {
-  const guard = await requireApiSession();
+  const guard = await requireApiSession("freelancer");
   if (guard.error) return guard.error;
 
-  if (await isRateLimited("invitations:transition", guard.session.email, 60, 60)) {
+  if (await isRateLimited("chat:respond", guard.session.email, 60, 60)) {
     return NextResponse.json(
       { error: "Too many updates. Wait a minute and try again." },
       { status: 429, headers: { ...NO_STORE, "retry-after": "60" } },
@@ -35,27 +31,22 @@ export async function PATCH(request: Request, { params }: Context) {
   }
 
   const action =
-    typeof body.value === "object" && body.value !== null
+    typeof body.value === "object" &&
+    body.value !== null &&
+    "action" in body.value
       ? (body.value as { action?: unknown }).action
       : undefined;
-  if (!isInvitationAction(action)) {
+  if (!isChatRequestAction(action)) {
     return NextResponse.json(
-      { error: "Choose accept, reject or cancel." },
+      { error: "Choose accept or reject." },
       { status: 400, headers: NO_STORE },
-    );
-  }
-  if (invitationActionRole(action) !== guard.session.role) {
-    return NextResponse.json(
-      { error: "This action is not available to your account." },
-      { status: 403, headers: NO_STORE },
     );
   }
 
   try {
-    const result = await transitionInvitation({
+    const result = await respondToRequest({
       id,
       email: guard.session.email,
-      role: guard.session.role,
       action,
     });
     if (!result.ok) {
@@ -65,12 +56,12 @@ export async function PATCH(request: Request, { params }: Context) {
       );
     }
     return NextResponse.json(
-      { invitation: result.invitation },
+      { conversationId: result.conversationId },
       { status: 200, headers: NO_STORE },
     );
   } catch {
     return NextResponse.json(
-      { error: "The invitation could not be updated. Try again shortly." },
+      { error: "The request could not be updated. Try again shortly." },
       { status: 503, headers: NO_STORE },
     );
   }

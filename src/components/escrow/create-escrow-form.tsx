@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { getAddress, isAddress, parseUnits } from "viem";
 import { useAccount } from "wagmi";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,12 @@ import {
   type EscrowMetadata,
 } from "@/lib/escrow-metadata";
 import { getCreatedEscrowId } from "@/lib/web3/escrow-events";
+import {
+  dateInputToIso,
+  toDateInputValue,
+  type EscrowPrefill,
+} from "@/lib/messaging";
+import { linkConversationEscrow } from "@/lib/messaging-client";
 import {
   trustflowContractAddress,
   trustflowContractError,
@@ -62,18 +68,40 @@ const initialMilestone: DraftMilestone = {
 
 const maxMilestones = 20;
 const addressPattern = "^0x[a-fA-F0-9]{40}$";
-export function CreateEscrowForm() {
+export function CreateEscrowForm({ prefill }: { prefill?: EscrowPrefill }) {
   const { address: walletAddress } = useAccount();
   const paymentToken = usePaymentToken();
   const transaction = useTrustflowTransactions();
-  const [values, setValues] = useState(emptyValues);
-  const [milestones, setMilestones] = useState([initialMilestone]);
-  const [nextId, setNextId] = useState(2);
+  const [values, setValues] = useState<DraftValues>(() =>
+    prefill
+      ? {
+          title: prefill.title,
+          freelancerAddress: prefill.freelancerWallet,
+          totalAmount: prefill.budget,
+          description: prefill.description,
+        }
+      : emptyValues,
+  );
+  const [milestones, setMilestones] = useState<DraftMilestone[]>(() =>
+    prefill
+      ? prefill.milestones.map((milestone, index) => ({
+          id: index + 1,
+          title: milestone.title,
+          amount: milestone.amount,
+          deadline: toDateInputValue(milestone.deadline),
+        }))
+      : [initialMilestone],
+  );
+  const [nextId, setNextId] = useState(() => (prefill?.milestones.length ?? 0) + 1);
   const [step, setStep] = useState<"edit" | "review">("edit");
   const [formError, setFormError] = useState("");
   const [copied, setCopied] = useState(false);
   const [submittedMetadata, setSubmittedMetadata] =
     useState<EscrowMetadata | null>(null);
+  const [linkState, setLinkState] = useState<
+    "idle" | "linking" | "linked" | "failed"
+  >(prefill?.alreadyLinked ? "linked" : "idle");
+  const linkStarted = useRef(false);
 
   const draftMetadata = useMemo(
     () =>
@@ -171,7 +199,7 @@ export function CreateEscrowForm() {
 
       let previousDeadline = 0;
       for (const milestone of milestones) {
-        const deadline = new Date(milestone.deadline).getTime();
+        const deadline = new Date(dateInputToIso(milestone.deadline)).getTime();
         if (!Number.isFinite(deadline) || deadline <= Date.now()) {
           setFormError("Every milestone deadline must be in the future.");
           return;
@@ -202,7 +230,9 @@ export function CreateEscrowForm() {
       const projectRef = getMetadataProjectRef(draftMetadata);
       const milestoneInputs = milestones.map((milestone) => ({
         amount: parseUnits(milestone.amount, tokenDecimals),
-        deadline: BigInt(Math.floor(new Date(milestone.deadline).getTime() / 1000)),
+        deadline: BigInt(
+          Math.floor(new Date(dateInputToIso(milestone.deadline)).getTime() / 1000),
+        ),
       }));
 
       setSubmittedMetadata(draftMetadata);
@@ -237,6 +267,29 @@ export function CreateEscrowForm() {
     saveEscrowMetadata(projectRef, submittedMetadata);
     void publishEscrowMetadata(projectRef, submittedMetadata);
   }, [transaction.isConfirmed, createdEscrowId, submittedMetadata]);
+
+  // Link the confirmed escrow back to the negotiated conversation exactly once.
+  useEffect(() => {
+    if (!prefill || !transaction.isConfirmed || !transaction.hash) return;
+    if (createdEscrowId === undefined || linkStarted.current) return;
+    linkStarted.current = true;
+    setLinkState("linking");
+    let cancelled = false;
+    linkConversationEscrow(
+      prefill.conversationId,
+      createdEscrowId.toString(),
+      transaction.hash,
+    )
+      .then((result) => {
+        if (!cancelled) setLinkState(result.ok ? "linked" : "failed");
+      })
+      .catch(() => {
+        if (!cancelled) setLinkState("failed");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefill, transaction.isConfirmed, transaction.hash, createdEscrowId]);
 
   const sharePath =
     createdEscrowId !== undefined && submittedMetadata
@@ -275,6 +328,30 @@ export function CreateEscrowForm() {
           >
             Could not read the payment token from the configured escrow
             contract. Verify the deployment address and Arbitrum Sepolia RPC.
+          </div>
+        )}
+        {prefill && (
+          <div className="mb-5 rounded-xl border border-indigo-300/25 bg-indigo-400/[0.08] p-3 text-xs leading-5 text-indigo-100">
+            <p className="font-semibold">
+              Imported from your confirmed agreement
+            </p>
+            <p className="mt-1 text-indigo-100/80">
+              Wallet and terms are filled from the conversation with the
+              freelancer. Review them, then create the escrow in your wallet.
+              Nothing is funded automatically.
+            </p>
+            <Link
+              className="mt-1.5 inline-flex items-center gap-1 font-semibold text-indigo-200 underline-offset-2 hover:underline"
+              href={`/dashboard/messages/${prefill.conversationId}`}
+            >
+              Back to the conversation
+            </Link>
+            {prefill.alreadyLinked && (
+              <p className="mt-1.5 font-medium text-amber-200">
+                This deal is already linked to escrow #{prefill.linkedEscrowId}.
+                Creating another one is not linked back.
+              </p>
+            )}
           </div>
         )}
         <div className="mb-5">
@@ -338,13 +415,15 @@ export function CreateEscrowForm() {
                       }
                       pattern={addressPattern}
                       placeholder="0x..."
+                      readOnly={Boolean(prefill)}
                       required
                       title="Enter a 42-character EVM-style address beginning with 0x."
                       value={values.freelancerAddress}
                     />
                     <span className="text-[10px] text-slate-500">
-                      Address format is checked in the browser only; no wallet
-                      lookup is performed.
+                      {prefill
+                        ? "Verified freelancer wallet from the accepted agreement."
+                        : "Address format is checked in the browser only; no wallet lookup is performed."}
                     </span>
                   </label>
 
@@ -496,7 +575,7 @@ export function CreateEscrowForm() {
                               )
                             }
                             required
-                            type="datetime-local"
+                            type="date"
                             value={milestone.deadline}
                           />
                         </label>
@@ -714,6 +793,33 @@ export function CreateEscrowForm() {
                   isWalletPending={transaction.isWalletPending}
                 />
               </div>
+              {prefill && (
+                <div className="mx-auto mt-4 max-w-xl rounded-xl border border-white/10 bg-white/[0.03] p-3 text-left text-xs leading-5">
+                  {linkState === "linked" && (
+                    <p className="text-emerald-200" role="status">
+                      Linked to the conversation. Both participants now see the
+                      escrow there.
+                    </p>
+                  )}
+                  {linkState === "linking" && (
+                    <p className="text-slate-300" role="status">
+                      Linking the escrow to the conversation…
+                    </p>
+                  )}
+                  {linkState === "failed" && (
+                    <p className="text-amber-200" role="alert">
+                      The escrow exists on-chain but could not be linked to the
+                      conversation yet. Reload the conversation and try again.
+                    </p>
+                  )}
+                  <Link
+                    className="mt-1.5 inline-flex items-center gap-1 font-semibold text-indigo-200 underline-offset-2 hover:underline"
+                    href={`/dashboard/messages/${prefill.conversationId}`}
+                  >
+                    Back to the conversation
+                  </Link>
+                </div>
+              )}
               <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
                 <Link
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-indigo-400 px-4 text-xs font-semibold text-slate-950 transition hover:bg-indigo-300"

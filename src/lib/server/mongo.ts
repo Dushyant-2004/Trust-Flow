@@ -47,15 +47,29 @@ async function createIndexes(db: Db) {
     db
       .collection("freelancer_profiles")
       .createIndex({ usernameLower: 1 }, { unique: true }),
-    // Invitation inboxes, plus one Pending invitation per project title per pair.
-    db.collection("invitations").createIndex({ clientEmail: 1, updatedAt: -1 }),
-    db
-      .collection("invitations")
-      .createIndex({ freelancerEmail: 1, updatedAt: -1 }),
-    db.collection("invitations").createIndex(
+    // Chat inboxes, plus one Pending chat request per project title per pair.
+    db.collection("chat_requests").createIndex({ clientEmail: 1, updatedAt: -1 }),
+    db.collection("chat_requests").createIndex({ freelancerEmail: 1, updatedAt: -1 }),
+    db.collection("chat_requests").createIndex(
       { clientEmail: 1, freelancerEmail: 1, titleLower: 1 },
       { unique: true, partialFilterExpression: { status: "pending" } },
     ),
+    // One conversation per accepted request; inboxes sort by latest message.
+    db
+      .collection("conversations")
+      .createIndex({ requestId: 1 }, { unique: true }),
+    db.collection("conversations").createIndex({ clientEmail: 1, lastMessageAt: -1 }),
+    db
+      .collection("conversations")
+      .createIndex({ freelancerEmail: 1, lastMessageAt: -1 }),
+    db
+      .collection("conversations")
+      .createIndex({ "deal.escrow.escrowId": 1 }, { sparse: true }),
+    // Thread pagination and unread marking.
+    db.collection("messages").createIndex({ conversationId: 1, createdAt: -1 }),
+    db
+      .collection("messages")
+      .createIndex({ conversationId: 1, senderRole: 1, readAt: 1 }),
   ]);
 }
 

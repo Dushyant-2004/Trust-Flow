@@ -21,7 +21,7 @@ function fail(status: number, error: string) {
  */
 export async function requireApiSession(role?: DbRole): Promise<Guard> {
   if (!isBackendConfigured()) {
-    return { error: fail(503, "Invitations are not configured on this deployment.") };
+    return { error: fail(503, "Messaging is not configured on this deployment.") };
   }
 
   const session = await getSession();
