@@ -55,6 +55,8 @@ export default async function ClientConversationPage({
           initialHasMore={thread.hasMore}
           initialMessages={thread.messages}
           peerLabel={conversation.summary.peerLabel}
+          peerAvatarUrl={conversation.summary.peerAvatarUrl}
+          peerUsername={conversation.summary.peerUsername}
           projectTitle={conversation.summary.title}
           role="client"
         />

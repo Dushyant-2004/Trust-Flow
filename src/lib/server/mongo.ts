@@ -47,6 +47,9 @@ async function createIndexes(db: Db) {
     db
       .collection("freelancer_profiles")
       .createIndex({ usernameLower: 1 }, { unique: true }),
+    // Client profiles: `_id` is the verified email, and usernames are unique
+    // regardless of casing on the public `/clients/[username]` page.
+    db.collection("client_profiles").createIndex({ usernameLower: 1 }, { unique: true }),
     // Chat inboxes, plus one Pending chat request per project title per pair.
     db.collection("chat_requests").createIndex({ clientEmail: 1, updatedAt: -1 }),
     db.collection("chat_requests").createIndex({ freelancerEmail: 1, updatedAt: -1 }),

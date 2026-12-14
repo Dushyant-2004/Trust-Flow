@@ -11,6 +11,7 @@
     "test:predicates": "node --experimental-strip-types --test scripts/test-escrow-predicates.mjs",
     "test:auth": "node --experimental-strip-types --test scripts/test-auth.mjs",
     "test:profile": "node --experimental-strip-types --test scripts/test-profile.mjs",
+    "test:client-profile": "node --experimental-strip-types --test scripts/test-client-profile.mjs",
     "test:messaging": "node --experimental-strip-types --test scripts/test-messaging.mjs"
   },
   "dependencies": {

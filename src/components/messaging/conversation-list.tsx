@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Inbox, MessageSquare } from "lucide-react";
 import { DealStatusBadge } from "@/components/messaging/status-badge";
+import { ProfileAvatar } from "@/components/profile/avatar";
 import { formatDealDate, type ConversationSummary } from "@/lib/messaging";
 import { cn } from "@/lib/utils";
 
@@ -39,9 +40,16 @@ export function ConversationList({
             key={conversation.id}
           >
             <div className="flex items-start justify-between gap-2">
-              <p className="min-w-0 truncate text-sm font-semibold text-tf-ink">
-                {conversation.peerLabel}
-              </p>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <ProfileAvatar
+                  className="size-9 rounded-xl text-xs"
+                  name={conversation.peerLabel}
+                  src={conversation.peerAvatarUrl}
+                />
+                <p className="min-w-0 truncate text-sm font-semibold text-tf-ink">
+                  {conversation.peerLabel}
+                </p>
+              </div>
               {conversation.unread > 0 && (
                 <span className="shrink-0 rounded-full bg-tf-accent px-2 py-0.5 text-[10px] font-bold text-white">
                   {conversation.unread > 99 ? "99+" : conversation.unread}

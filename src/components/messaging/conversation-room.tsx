@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Loader2, Send, ShieldAlert } from "lucide-react";
 import { DealPanel } from "@/components/messaging/deal-panel";
 import { DealStatusBadge } from "@/components/messaging/status-badge";
+import { ProfileAvatar } from "@/components/profile/avatar";
+import { clientProfileHref } from "@/lib/client-profile";
 import {
   MAX_MESSAGE_LENGTH,
   formatDealDate,
@@ -19,6 +22,8 @@ export function ConversationRoom({
   role,
   projectTitle,
   peerLabel,
+  peerUsername,
+  peerAvatarUrl,
   initialMessages,
   initialDeal,
   initialHasMore,
@@ -29,6 +34,8 @@ export function ConversationRoom({
   role: Role;
   projectTitle: string;
   peerLabel: string;
+  peerUsername: string;
+  peerAvatarUrl: string;
   initialMessages: ChatMessage[];
   initialDeal: DealState | null;
   initialHasMore: boolean;
@@ -145,9 +152,31 @@ export function ConversationRoom({
       <section className="surface-card flex min-h-[70vh] flex-col overflow-hidden rounded-2xl">
         <header className="border-b border-tf-ink/10 bg-[linear-gradient(135deg,rgba(108,92,246,0.18),rgba(118,75,162,0.12))] px-4 py-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-tf-ink">{peerLabel}</p>
-              <p className="mt-0.5 truncate text-xs text-tf-muted">{projectTitle}</p>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <ProfileAvatar
+                className="size-9 rounded-xl text-xs"
+                name={peerLabel}
+                src={peerAvatarUrl}
+              />
+              <div className="min-w-0">
+                {peerUsername ? (
+                  <Link
+                    className="truncate text-sm font-semibold text-tf-ink underline-offset-2 hover:underline"
+                    href={
+                      role === "freelancer"
+                        ? clientProfileHref(peerUsername)
+                        : `/dashboard/freelancers/${encodeURIComponent(peerUsername)}`
+                    }
+                  >
+                    {peerLabel}
+                  </Link>
+                ) : (
+                  <p className="truncate text-sm font-semibold text-tf-ink">
+                    {peerLabel}
+                  </p>
+                )}
+                <p className="mt-0.5 truncate text-xs text-tf-muted">{projectTitle}</p>
+              </div>
             </div>
             {deal && <DealStatusBadge status={deal.status} />}
           </div>

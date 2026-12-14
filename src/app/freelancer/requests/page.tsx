@@ -3,6 +3,8 @@ import { ArrowRight, Inbox } from "lucide-react";
 import { ChatRequestActions } from "@/components/messaging/request-actions";
 import { ChatRequestStatusBadge } from "@/components/messaging/status-badge";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { ProfileAvatar } from "@/components/profile/avatar";
+import { clientProfileHref } from "@/lib/client-profile";
 import { formatDealDate } from "@/lib/messaging";
 import { requireVerifiedSession } from "@/lib/server/dashboard-gate";
 import { listFreelancerRequests } from "@/lib/server/messaging";
@@ -47,16 +49,35 @@ export default async function FreelancerRequestsPage() {
               {pending.map((request) => (
                 <li className="surface-card rounded-2xl p-4 sm:p-5" key={request.id}>
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs uppercase tracking-[0.12em] text-tf-muted">
-                        {formatDealDate(request.createdAt)}
-                      </p>
-                      <h3 className="mt-1 text-base font-semibold text-tf-ink">
-                        {request.title}
-                      </h3>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <ProfileAvatar
+                        className="size-9 rounded-xl text-xs"
+                        name={request.clientName || request.clientUsername}
+                        src={request.clientAvatarUrl}
+                      />
+                      <div className="min-w-0">
+                        {request.clientUsername ? (
+                          <Link
+                            className="block truncate text-sm font-semibold text-tf-ink underline-offset-2 hover:underline"
+                            href={clientProfileHref(request.clientUsername)}
+                          >
+                            {request.clientName || `@${request.clientUsername}`}
+                          </Link>
+                        ) : (
+                          <p className="truncate text-sm font-semibold text-tf-ink">
+                            {request.clientName || "Client"}
+                          </p>
+                        )}
+                        <p className="text-xs uppercase tracking-[0.12em] text-tf-muted">
+                          {formatDealDate(request.createdAt)}
+                        </p>
+                      </div>
                     </div>
                     <ChatRequestStatusBadge status={request.status} />
                   </div>
+                  <h3 className="mt-3 text-base font-semibold text-tf-ink">
+                    {request.title}
+                  </h3>
                   <p className="mt-2 text-xs leading-6 text-tf-ink/75">
                     {request.description}
                   </p>

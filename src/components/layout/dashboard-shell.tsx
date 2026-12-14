@@ -49,6 +49,7 @@ const clientNavigation: NavGroup[] = [
     label: "Workspace",
     items: [
       { label: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
+      { label: "Client Profile", href: "/client/profile", icon: UserRound },
       { label: "Escrow Projects", href: "/dashboard/projects", icon: Briefcase },
       { label: "Freelancers", href: "/dashboard/freelancers", icon: Users },
     ],

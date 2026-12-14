@@ -17,6 +17,7 @@ import {
   type EscrowPrefill,
   type Role,
 } from "@/lib/messaging";
+import { getClientIdentity } from "@/lib/server/client-profiles";
 import { getFreelancerIdentityByUsername } from "@/lib/server/freelancer-profiles";
 import { getDb } from "@/lib/server/mongo";
 import {
@@ -35,6 +36,10 @@ type ChatRequestDoc = {
   _id: ObjectId;
   clientEmail: string;
   clientWallet: string;
+  /** Public identity snapshot; absent on requests created before profiles. */
+  clientName?: string;
+  clientUsername?: string;
+  clientAvatarUrl?: string;
   freelancerEmail: string;
   freelancerWallet: string;
   freelancerUsername: string;
@@ -62,6 +67,10 @@ type ConversationDoc = {
   title: string;
   clientEmail: string;
   clientWallet: string;
+  /** Public identity snapshot; absent on threads created before profiles. */
+  clientName?: string;
+  clientUsername?: string;
+  clientAvatarUrl?: string;
   freelancerEmail: string;
   freelancerWallet: string;
   freelancerUsername: string;
@@ -140,7 +149,10 @@ function toSummary(doc: ConversationDoc, role: Role): ConversationSummary {
     peerLabel:
       role === "client"
         ? `@${doc.freelancerUsername}`
-        : `Client ${doc.clientWallet.slice(0, 6)}…${doc.clientWallet.slice(-4)}`,
+        : doc.clientName || "Client",
+    peerUsername:
+      role === "client" ? doc.freelancerUsername : (doc.clientUsername ?? ""),
+    peerAvatarUrl: role === "client" ? "" : (doc.clientAvatarUrl ?? ""),
     lastMessagePreview: doc.lastMessagePreview,
     lastMessageRole: doc.lastMessageRole,
     lastMessageAt: doc.lastMessageAt.toISOString(),
@@ -158,6 +170,9 @@ function toRequestSummary(doc: ChatRequestDoc): ChatRequestSummary {
     description: doc.description,
     initialMessage: doc.initialMessage,
     freelancerUsername: doc.freelancerUsername,
+    clientName: doc.clientName ?? "",
+    clientUsername: doc.clientUsername ?? "",
+    clientAvatarUrl: doc.clientAvatarUrl ?? "",
     status: doc.status,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
@@ -193,6 +208,16 @@ export async function createChatRequest(input: {
     return fail(409, "This freelancer has not verified a wallet yet.");
   }
 
+  // Every request carries the client's public identity; without a profile there
+  // is nothing for the freelancer to see.
+  const identity = await getClientIdentity(input.clientEmail);
+  if (!identity) {
+    return fail(
+      403,
+      "Complete your client profile before sending chat requests.",
+    );
+  }
+
   const db = await getDb();
   const requests = db.collection<ChatRequestDoc>(REQUESTS);
   const titleLower = input.title.toLowerCase();
@@ -218,6 +243,9 @@ export async function createChatRequest(input: {
     _id: new ObjectId(),
     clientEmail: input.clientEmail,
     clientWallet: input.clientWallet,
+    clientName: identity.fullName,
+    clientUsername: identity.username,
+    clientAvatarUrl: identity.avatarUrl,
     freelancerEmail: freelancer.email,
     freelancerWallet: freelancer.wallet,
     freelancerUsername: freelancer.username,
@@ -343,6 +371,9 @@ async function ensureConversation(doc: ChatRequestDoc) {
     title: doc.title,
     clientEmail: doc.clientEmail,
     clientWallet: doc.clientWallet,
+    clientName: doc.clientName,
+    clientUsername: doc.clientUsername,
+    clientAvatarUrl: doc.clientAvatarUrl,
     freelancerEmail: doc.freelancerEmail,
     freelancerWallet: doc.freelancerWallet,
     freelancerUsername: doc.freelancerUsername,
@@ -587,6 +618,9 @@ export async function proposeDeal(input: {
   if (!doc) return fail(404, "Conversation not found.");
   const role = conversationRole(doc, input.email);
   if (!role) return fail(404, "Conversation not found.");
+  if (role === "client" && !(await getClientIdentity(input.email))) {
+    return fail(403, "Complete your client profile before proposing deals.");
+  }
   if (doc.deal?.escrow) {
     return fail(409, "This deal is already linked to an escrow.");
   }
@@ -640,9 +674,11 @@ export async function proposeDeal(input: {
   if (!updated?.deal) return fail(409, "The deal changed while you were proposing. Reload.");
 
   const verb = proposal.version === 1 ? "proposed" : "sent counteroffer v";
+  const actor =
+    role === "client" ? doc.clientName || "Client" : "Freelancer";
   await appendSystemMessage(
     doc._id,
-    `${role === "client" ? "Client" : "Freelancer"} ${verb}${proposal.version === 1 ? " a deal" : `${proposal.version}`} · ${proposal.budget} USDC · ${proposal.milestones.length} milestone${proposal.milestones.length === 1 ? "" : "s"}`,
+    `${actor} ${verb}${proposal.version === 1 ? " a deal" : `${proposal.version}`} · ${proposal.budget} USDC · ${proposal.milestones.length} milestone${proposal.milestones.length === 1 ? "" : "s"}`,
     role,
   );
 
@@ -803,6 +839,30 @@ export async function getEscrowPrefill(
     alreadyLinked: Boolean(deal.escrow),
     linkedEscrowId: deal.escrow?.escrowId ?? null,
   };
+}
+
+/**
+ * Copies a saved client profile onto existing requests and threads so a name or
+ * photo change shows up everywhere without rewriting history.
+ */
+export async function syncClientIdentity(input: {
+  email: string;
+  username: string;
+  fullName: string;
+  avatarUrl: string;
+}) {
+  const db = await getDb();
+  const fields = {
+    clientName: input.fullName,
+    clientUsername: input.username,
+    clientAvatarUrl: input.avatarUrl,
+  } as const;
+  await Promise.all([
+    db.collection(REQUESTS).updateMany({ clientEmail: input.email }, { $set: fields }),
+    db
+      .collection(CONVERSATIONS)
+      .updateMany({ clientEmail: input.email }, { $set: fields }),
+  ]);
 }
 
 function isDuplicateKey(error: unknown) {

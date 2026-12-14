@@ -92,6 +92,9 @@ export type ConversationSummary = {
   title: string;
   freelancerUsername: string;
   peerLabel: string;
+  /** Public username of the other participant, empty for older threads. */
+  peerUsername: string;
+  peerAvatarUrl: string;
   lastMessagePreview: string;
   lastMessageRole: Role;
   lastMessageAt: string;
@@ -108,11 +111,16 @@ export type ChatMessage = {
   createdAt: string;
 };
 
-export type ChatRequestSummary = {  id: string;
+export type ChatRequestSummary = {
+  id: string;
   title: string;
   description: string;
   initialMessage: string;
   freelancerUsername: string;
+  /** Public client identity; empty on requests created before profiles. */
+  clientName: string;
+  clientUsername: string;
+  clientAvatarUrl: string;
   status: ChatRequestStatus;
   createdAt: string;
   updatedAt: string;

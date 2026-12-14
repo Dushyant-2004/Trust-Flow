@@ -22,6 +22,7 @@ import {
   verifyWallet,
 } from "@/lib/auth/client";
 import { useAuthSession } from "@/lib/auth/use-session";
+import { fetchClientProfile } from "@/lib/client-profile-client";
 import { fetchFreelancerProfile } from "@/lib/freelancer-profile-client";
 import { requestRoleChallenge } from "@/lib/web3/role-claims";
 import {
@@ -328,8 +329,18 @@ export function OnboardingFlow({
       return;
     }
 
+    // Clients need a public profile before anything can be shared with a
+    // freelancer; the dashboard itself redirects here as a fallback.
+    setContinueBusy(true);
+    let destination = "/client/profile/create";
+    try {
+      const existing = await fetchClientProfile();
+      if (existing) destination = "/dashboard";
+    } catch {
+      // keep profile creation as the safe destination
+    }
     onDone?.();
-    router.push("/dashboard");
+    router.push(destination);
   };
 
   const setDigit = (index: number, raw: string) => {
