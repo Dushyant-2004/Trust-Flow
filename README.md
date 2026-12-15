@@ -288,12 +288,23 @@ Read by route handlers, never bundled into browser JavaScript.
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | SMTP delivery settings for email codes |
 | `SMTP_USER`, `SMTP_PASS` | SMTP credentials (use an app password) |
 | `AUTH_EMAIL_FROM` | `From` header for verification emails |
+| `TRUSTFLOW_TRUSTED_PROXY_HOPS` | Optional count of proxies that sanitize `X-Forwarded-For`; unset means no header is trusted |
 
 Generate an auth secret with:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
+
+`TRUSTFLOW_TRUSTED_PROXY_HOPS` is the only input to IP rate limiting. A Web
+`Request` has no socket peer, so the app cannot see a client address on its own.
+Set it only when every request passes through that many proxies that append the
+peer address to `X-Forwarded-For` (for example `1` for a single nginx or cloud
+load balancer). The app cannot verify proxy authenticity, so confirm the live
+proxy rewrites the header before setting it. A chain with any extra entry, blank
+value, port or invalid address is rejected. Leave it unset when the server is
+reachable directly: every request then shares one rate-limit bucket, which keeps
+limits unbypassable instead of trusting a header any client can forge.
 
 Google sign-in and email codes are optional server features. MongoDB is also
 optional, but it backs readable briefs, wallet role claims, profiles, messaging,
@@ -461,6 +472,7 @@ npm run test:auth
 npm run test:profile
 npm run test:client-profile
 npm run test:messaging
+npm run test:client-ip
 ```
 
 | Script | Covers |
@@ -471,6 +483,7 @@ npm run test:messaging
 | `test:profile` | Freelancer profile validation |
 | `test:client-profile` | Client profile validation, public projections, and links |
 | `test:messaging` | Chat request, deal, and message validation |
+| `test:client-ip` | Rate-limit client identity and `X-Forwarded-For` spoofing |
 
 Contract checks run inside `contracts/`:
 

@@ -12,7 +12,8 @@
     "test:auth": "node --experimental-strip-types --test scripts/test-auth.mjs",
     "test:profile": "node --experimental-strip-types --test scripts/test-profile.mjs",
     "test:client-profile": "node --experimental-strip-types --test scripts/test-client-profile.mjs",
-    "test:messaging": "node --experimental-strip-types --test scripts/test-messaging.mjs"
+    "test:messaging": "node --experimental-strip-types --test scripts/test-messaging.mjs",
+    "test:client-ip": "node --experimental-strip-types --test scripts/test-client-ip.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

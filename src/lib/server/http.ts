@@ -1,12 +1,15 @@
+import { resolveClientIp } from "@/lib/server/client-ip";
 import { getDb } from "@/lib/server/mongo";
 
 const MAX_BODY_BYTES = 32 * 1024;
 
-/** Best-effort client IP. Only used for rate limiting, never for authorization. */
+/**
+ * Spoof-resistant client key for rate limiting, delegated to the centralized
+ * resolver. Trusts no header unless `TRUSTFLOW_TRUSTED_PROXY_HOPS` says how
+ * many proxies sanitize `X-Forwarded-For`; otherwise one shared bucket.
+ */
 export function clientIp(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const first = forwarded?.split(",")[0]?.trim();
-  return first || request.headers.get("x-real-ip")?.trim() || "unknown";
+  return resolveClientIp(request.headers.get("x-forwarded-for"));
 }
 
 /**
