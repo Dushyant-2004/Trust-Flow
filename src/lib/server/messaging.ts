@@ -1,8 +1,6 @@
 import { ObjectId } from "mongodb";
-import type { Hash } from "viem";
 import {
-  compareEscrowTerms,
-  verifyEscrowCreation,
+  verifyAndLinkEscrow,
   verifyEscrowLinkRequest,
 } from "@/lib/escrow-link";
 import {
@@ -752,6 +750,8 @@ export async function linkEscrow(input: {
   if (!doc) return fail(404, "Conversation not found.");
 
   const deal = toDealState(doc.deal);
+  // Keeps the original response order: format, authorization, idempotent retry,
+  // then the agreement gate, before any chain or database work.
   const request = verifyEscrowLinkRequest({
     email: input.email,
     clientEmail: doc.clientEmail,
@@ -772,58 +772,61 @@ export async function linkEscrow(input: {
     return fail(503, "The escrow contract is not configured on this deployment.");
   }
 
-  const escrowId = BigInt(input.escrowId);
-  const [terms, decimals] = await Promise.all([
-    readEscrowTerms(escrowId),
-    readPaymentTokenDecimals(),
-  ]);
-
-  const comparison = compareEscrowTerms({
-    deal: current,
-    escrow: terms,
-    decimals,
+  // The write is only reachable from inside `verifyAndLinkEscrow` after every
+  // chain check passed, so a failed verification cannot create a link.
+  const stored: { updated: ConversationDoc | null } = { updated: null };
+  const result = await verifyAndLinkEscrow({
+    email: input.email,
+    clientEmail: doc.clientEmail,
+    escrowId: input.escrowId,
+    txHash: input.txHash,
     clientWallet: doc.clientWallet,
     freelancerWallet: doc.freelancerWallet,
-  });
-  if (!comparison.ok) return comparison;
-
-  const evidence = await readEscrowCreationEvidence({
-    txHash: input.txHash as Hash,
-    escrowId,
-  });
-  const creation = verifyEscrowCreation({
-    escrowAddress: escrowContractAddress,
-    escrowId: input.escrowId,
-    evidence,
-  });
-  if (!creation.ok) return creation;
-
-  const now = new Date();
-  const updated = await (await getDb())
-    .collection<ConversationDoc>(CONVERSATIONS)
-    .findOneAndUpdate(
-      {
-        _id: doc._id,
-        "deal.escrow": null,
-        "deal.status": "agreed",
-        // Re-checks the agreed version, so a proposal that landed while the
-        // chain was read cannot be linked to older terms.
-        "deal.clientConfirmedVersion": current.version,
-        "deal.freelancerConfirmedVersion": current.version,
+    dealAgreed: isDealAgreed(deal),
+    existing: deal?.escrow
+      ? { escrowId: deal.escrow.escrowId, txHash: deal.escrow.txHash }
+      : null,
+    terms: current,
+    deps: {
+      escrowAddress: escrowContractAddress,
+      readTerms: readEscrowTerms,
+      readDecimals: readPaymentTokenDecimals,
+      readEvidence: readEscrowCreationEvidence,
+      store: async () => {
+        const now = new Date();
+        stored.updated = await (await getDb())
+          .collection<ConversationDoc>(CONVERSATIONS)
+          .findOneAndUpdate(
+            {
+              _id: doc._id,
+              "deal.escrow": null,
+              "deal.status": "agreed",
+              // Re-checks the agreed version, so a proposal that landed while
+              // the chain was read cannot be linked to older terms.
+              "deal.clientConfirmedVersion": current.version,
+              "deal.freelancerConfirmedVersion": current.version,
+            },
+            {
+              $set: {
+                "deal.escrow": {
+                  escrowId: input.escrowId,
+                  txHash: input.txHash,
+                  linkedAt: now,
+                },
+                "deal.status": "escrowed",
+                updatedAt: now,
+              },
+            },
+            { returnDocument: "after" },
+          );
+        return Boolean(stored.updated?.deal);
       },
-      {
-        $set: {
-          "deal.escrow": {
-            escrowId: input.escrowId,
-            txHash: input.txHash,
-            linkedAt: now,
-          },
-          "deal.status": "escrowed",
-          updatedAt: now,
-        },
-      },
-      { returnDocument: "after" },
-    );
+    },
+  });
+  if (!result.ok) return result;
+  if (result.alreadyLinked) return { ok: true, deal: deal! };
+
+  const updated = stored.updated;
   if (!updated?.deal) {
     return fail(409, "The deal changed while linking the escrow. Reload.");
   }

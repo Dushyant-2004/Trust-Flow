@@ -8,9 +8,14 @@ import {
   type Hash,
 } from "viem";
 import { arbitrumSepolia } from "viem/chains";
-import type {
-  EscrowCreationEvidence,
-  OnChainEscrowTerms,
+import {
+  chainNotConfigured,
+  classifyChainReadError,
+  classifyEscrowReadError,
+  classifyReceiptError,
+  type ChainRead,
+  type EscrowCreationEvidence,
+  type OnChainEscrowTerms,
 } from "@/lib/escrow-link";
 import {
   paymentTokenAbi,
@@ -69,11 +74,11 @@ export async function readEscrowParticipants(escrowId: bigint) {
   }
 }
 
-/** Escrow summary plus every milestone term, or `undefined` on any failure. */
+/** Escrow summary plus every milestone term, classified so callers can 404/503. */
 export async function readEscrowTerms(
   escrowId: bigint,
-): Promise<OnChainEscrowTerms | undefined> {
-  if (!escrowContractAddress) return undefined;
+): Promise<ChainRead<OnChainEscrowTerms>> {
+  if (!escrowContractAddress) return chainNotConfigured();
   try {
     const escrow = await escrowChainClient.readContract({
       address: escrowContractAddress,
@@ -84,7 +89,10 @@ export async function readEscrowTerms(
 
     const count = Number(escrow.milestoneCount);
     if (!Number.isSafeInteger(count) || count < 1 || count > 20) {
-      return undefined;
+      // A contract/ABI mismatch, not a user mistake: fail as unavailable.
+      return classifyChainReadError(
+        new Error(`Unexpected milestone count: ${escrow.milestoneCount}`),
+      );
     }
 
     const milestones = await Promise.all(
@@ -99,16 +107,19 @@ export async function readEscrowTerms(
     );
 
     return {
-      client: escrow.client,
-      freelancer: escrow.freelancer,
-      totalAmount: escrow.totalAmount,
-      milestones: milestones.map((milestone) => ({
-        amount: milestone.amount,
-        deadline: milestone.deadline,
-      })),
+      ok: true,
+      value: {
+        client: escrow.client,
+        freelancer: escrow.freelancer,
+        totalAmount: escrow.totalAmount,
+        milestones: milestones.map((milestone) => ({
+          amount: milestone.amount,
+          deadline: milestone.deadline,
+        })),
+      },
     };
-  } catch {
-    return undefined;
+  } catch (error) {
+    return classifyEscrowReadError(error, escrowId.toString());
   }
 }
 
@@ -121,9 +132,11 @@ export async function readEscrowTerms(
  */
 let paymentTokenDecimals: number | undefined;
 
-export async function readPaymentTokenDecimals(): Promise<number | undefined> {
-  if (paymentTokenDecimals !== undefined) return paymentTokenDecimals;
-  if (!escrowContractAddress) return undefined;
+export async function readPaymentTokenDecimals(): Promise<ChainRead<number>> {
+  if (paymentTokenDecimals !== undefined) {
+    return { ok: true, value: paymentTokenDecimals };
+  }
+  if (!escrowContractAddress) return chainNotConfigured();
   try {
     const token = await escrowChainClient.readContract({
       address: escrowContractAddress,
@@ -136,24 +149,24 @@ export async function readPaymentTokenDecimals(): Promise<number | undefined> {
       functionName: "decimals",
     });
     paymentTokenDecimals = decimals;
-    return decimals;
-  } catch {
-    return undefined;
+    return { ok: true, value: decimals };
+  } catch (error) {
+    return classifyChainReadError(error);
   }
 }
 
 /**
- * Receipt evidence for a link request. `null` covers a pending/unknown hash and
- * an unreachable RPC; callers treat both as "not verified" and never link.
+ * Receipt evidence for a link request. A pending hash is a 409 retry and an
+ * unreachable RPC is a 503; neither can ever be mistaken for a verified escrow.
  */
 export async function readEscrowCreationEvidence(input: {
-  txHash: Hash;
+  txHash: string;
   escrowId: bigint;
-}): Promise<EscrowCreationEvidence | null> {
-  if (!escrowContractAddress) return null;
+}): Promise<ChainRead<EscrowCreationEvidence>> {
+  if (!escrowContractAddress) return chainNotConfigured();
   try {
     const receipt = await escrowChainClient.getTransactionReceipt({
-      hash: input.txHash,
+      hash: input.txHash as Hash,
     });
 
     const logs = receipt.logs.filter(
@@ -167,17 +180,20 @@ export async function readEscrowCreationEvidence(input: {
     }).find((log) => log.args.escrowId === input.escrowId);
 
     return {
-      to: receipt.to,
-      status: receipt.status,
-      created: created
-        ? {
-            escrowId: created.args.escrowId,
-            client: created.args.client,
-            freelancer: created.args.freelancer,
-          }
-        : null,
+      ok: true,
+      value: {
+        to: receipt.to,
+        status: receipt.status,
+        created: created
+          ? {
+              escrowId: created.args.escrowId,
+              client: created.args.client,
+              freelancer: created.args.freelancer,
+            }
+          : null,
+      },
     };
-  } catch {
-    return null;
+  } catch (error) {
+    return classifyReceiptError(error);
   }
 }

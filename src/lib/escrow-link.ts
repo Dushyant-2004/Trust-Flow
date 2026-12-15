@@ -18,6 +18,9 @@ export type EscrowLinkFailure = { ok: false; status: number; error: string };
 /** `alreadyLinked` means this exact link is already stored, so it is a retry. */
 export type EscrowLinkDecision = { ok: true; alreadyLinked: boolean };
 
+/** A chain read either yields a value or an already-classified safe failure. */
+export type ChainRead<T> = { ok: true; value: T } | EscrowLinkFailure;
+
 /** The agreed proposal fields that matter on-chain. */
 export type DealTermsForLink = {
   budget: string;
@@ -46,6 +49,87 @@ export type EscrowCreationEvidence = {
 
 function invalid(status: number, error: string): EscrowLinkFailure {
   return { ok: false, status, error };
+}
+
+const INVALID_ESCROW_ID = "0x52b2bf65";
+
+const UNAVAILABLE =
+  "Arbitrum Sepolia could not be reached to verify the escrow. Try again shortly.";
+const TIMEOUT =
+  "Arbitrum Sepolia timed out while verifying the escrow. Try again shortly.";
+const NOT_CONFIRMED =
+  "That transaction is not confirmed on Arbitrum Sepolia yet. Wait for the receipt and try again.";
+
+/** The configured escrow contract is missing, so nothing can be verified. */
+export function chainNotConfigured(): EscrowLinkFailure {
+  return invalid(503, "The escrow contract is not configured on this deployment.");
+}
+
+type ViemErrorNode = {
+  name?: unknown;
+  raw?: unknown;
+  signature?: unknown;
+  data?: { errorName?: unknown };
+  cause?: unknown;
+};
+
+/** viem nests errors (`ContractFunctionExecutionError` → revert → RPC cause). */
+function errorChain(error: unknown): ViemErrorNode[] {
+  const nodes: ViemErrorNode[] = [];
+  const seen = new Set<object>();
+  let node: unknown = error;
+  while (node && typeof node === "object" && !seen.has(node)) {
+    seen.add(node);
+    nodes.push(node as ViemErrorNode);
+    node = (node as ViemErrorNode).cause;
+  }
+  return nodes;
+}
+
+function isTimeout(nodes: ViemErrorNode[]) {
+  return nodes.some((node) => node.name === "TimeoutError");
+}
+
+/**
+ * Anything that is not the contract itself claiming the escrow is missing is a
+ * transport/provider problem: the caller must retry, not treat it as a 404.
+ */
+export function classifyChainReadError(error: unknown): EscrowLinkFailure {
+  return isTimeout(errorChain(error))
+    ? invalid(503, TIMEOUT)
+    : invalid(503, UNAVAILABLE);
+}
+
+/**
+ * `getEscrow` reverts with `InvalidEscrowId()` only for an unknown id. That is
+ * the single revert we may report as "missing"; every other failure is 503.
+ */
+export function classifyEscrowReadError(
+  error: unknown,
+  escrowId: string,
+): EscrowLinkFailure {
+  const missing = errorChain(error).some(
+    (node) =>
+      node.data?.errorName === "InvalidEscrowId" ||
+      node.raw === INVALID_ESCROW_ID ||
+      node.signature === INVALID_ESCROW_ID,
+  );
+  if (missing) {
+    return invalid(
+      404,
+      `Escrow #${escrowId} does not exist on this deployment. Create it first.`,
+    );
+  }
+  return classifyChainReadError(error);
+}
+
+/** A pending/unknown hash is a client retry (409); an RPC failure is 503. */
+export function classifyReceiptError(error: unknown): EscrowLinkFailure {
+  const nodes = errorChain(error);
+  if (nodes.some((node) => node.name === "TransactionReceiptNotFoundError")) {
+    return invalid(409, NOT_CONFIRMED);
+  }
+  return classifyChainReadError(error);
 }
 
 function toUnits(amount: string, decimals: number): bigint | null {
@@ -119,24 +203,11 @@ export function verifyEscrowLinkRequest(input: {
  */
 export function compareEscrowTerms(input: {
   deal: DealTermsForLink;
-  escrow: OnChainEscrowTerms | undefined;
-  decimals: number | undefined;
+  escrow: OnChainEscrowTerms;
+  decimals: number;
   clientWallet: string;
   freelancerWallet: string;
 }): { ok: true } | EscrowLinkFailure {
-  if (!input.escrow) {
-    return invalid(
-      409,
-      "That escrow could not be read on Arbitrum Sepolia. Check the escrow ID and contract address.",
-    );
-  }
-  if (input.decimals === undefined) {
-    return invalid(
-      503,
-      "The escrow payment token could not be read. Try again shortly.",
-    );
-  }
-
   const { deal, escrow, decimals } = input;
 
   if (escrow.client.toLowerCase() !== input.clientWallet.toLowerCase()) {
@@ -189,16 +260,10 @@ export function compareEscrowTerms(input: {
 export function verifyEscrowCreation(input: {
   escrowAddress: string;
   escrowId: string;
-  evidence: EscrowCreationEvidence | null;
+  evidence: EscrowCreationEvidence;
 }): { ok: true } | EscrowLinkFailure {
   const { evidence } = input;
 
-  if (!evidence) {
-    return invalid(
-      409,
-      "That transaction is not confirmed on Arbitrum Sepolia yet. Wait for the receipt and try again.",
-    );
-  }
   if (evidence.status !== "success") {
     return invalid(409, "That escrow creation transaction failed on-chain.");
   }
@@ -219,4 +284,82 @@ export function verifyEscrowCreation(input: {
   }
 
   return { ok: true };
+}
+
+/** Chain + storage access the link pipeline needs; all injected by the caller. */
+export type EscrowLinkDeps = {
+  escrowAddress: string;
+  readTerms: (escrowId: bigint) => Promise<ChainRead<OnChainEscrowTerms>>;
+  readDecimals: () => Promise<ChainRead<number>>;
+  readEvidence: (input: {
+    txHash: string;
+    escrowId: bigint;
+  }) => Promise<ChainRead<EscrowCreationEvidence>>;
+  /** Resolves `true` only when the link was actually stored. */
+  store: () => Promise<boolean>;
+};
+
+/**
+ * The whole link decision: request checks, chain reads, term comparison,
+ * receipt proof, then — and only then — the injected write. Returning early on
+ * every failure is what guarantees a failed verification never links anything.
+ */
+export async function verifyAndLinkEscrow(input: {
+  email: string;
+  clientEmail: string;
+  escrowId: string;
+  txHash: string;
+  clientWallet: string;
+  freelancerWallet: string;
+  dealAgreed: boolean;
+  existing: { escrowId: string; txHash: string } | null;
+  terms: DealTermsForLink;
+  deps: EscrowLinkDeps;
+}): Promise<EscrowLinkDecision | EscrowLinkFailure> {
+  const request = verifyEscrowLinkRequest({
+    email: input.email,
+    clientEmail: input.clientEmail,
+    escrowId: input.escrowId,
+    txHash: input.txHash,
+    dealAgreed: input.dealAgreed,
+    existing: input.existing,
+  });
+  if (!request.ok) return request;
+  if (request.alreadyLinked) return request;
+
+  const escrowId = BigInt(input.escrowId);
+  const [terms, decimals] = await Promise.all([
+    input.deps.readTerms(escrowId),
+    input.deps.readDecimals(),
+  ]);
+  if (!terms.ok) return terms;
+  if (!decimals.ok) return decimals;
+
+  const comparison = compareEscrowTerms({
+    deal: input.terms,
+    escrow: terms.value,
+    decimals: decimals.value,
+    clientWallet: input.clientWallet,
+    freelancerWallet: input.freelancerWallet,
+  });
+  if (!comparison.ok) return comparison;
+
+  const evidence = await input.deps.readEvidence({
+    txHash: input.txHash,
+    escrowId,
+  });
+  if (!evidence.ok) return evidence;
+
+  const creation = verifyEscrowCreation({
+    escrowAddress: input.deps.escrowAddress,
+    escrowId: input.escrowId,
+    evidence: evidence.value,
+  });
+  if (!creation.ok) return creation;
+
+  if (!(await input.deps.store())) {
+    return invalid(409, "The deal changed while linking the escrow. Reload.");
+  }
+
+  return { ok: true, alreadyLinked: false };
 }

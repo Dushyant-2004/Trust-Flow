@@ -1,10 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  ContractFunctionExecutionError,
+  ContractFunctionRevertedError,
+  HttpRequestError,
+  TimeoutError,
+  TransactionReceiptNotFoundError,
+} from "viem";
+import {
+  classifyEscrowReadError,
+  classifyReceiptError,
   compareEscrowTerms,
+  verifyAndLinkEscrow,
   verifyEscrowCreation,
   verifyEscrowLinkRequest,
 } from "../src/lib/escrow-link.ts";
+import { trustflowEscrowAbi } from "../src/lib/web3/trustflow-escrow-abi.ts";
 import {
   DEAL_CURRENCY,
   canRespondToRequest,
@@ -379,14 +390,66 @@ test("escrow link: total amount, count, amounts and deadlines must match", () =>
   assert.equal(oneSecondOff.status, 409);
 });
 
-test("escrow link: a missing escrow or unreadable token is rejected", () => {
-  const missing = compare({ escrow: undefined });
-  assert.equal(missing.ok, false);
-  assert.equal(missing.status, 409);
+test("escrow link: a missing escrow is 404, provider failures are 503", () => {
+  const revert = (data) =>
+    new ContractFunctionRevertedError({
+      abi: trustflowEscrowAbi,
+      data,
+      functionName: "getEscrow",
+    });
+  const execution = (error) =>
+    new ContractFunctionExecutionError(error, {
+      abi: trustflowEscrowAbi,
+      args: [7n],
+      contractAddress: escrowAddress,
+      functionName: "getEscrow",
+    });
 
-  const noDecimals = compare({ decimals: undefined });
-  assert.equal(noDecimals.ok, false);
-  assert.equal(noDecimals.status, 503);
+  // The contract itself says the id does not exist (`InvalidEscrowId()`).
+  const missing = classifyEscrowReadError(revert("0x52b2bf65"), "7");
+  assert.equal(missing.status, 404);
+  assert.match(missing.error, /Escrow #7 does not exist/);
+
+  const nested = classifyEscrowReadError(execution(revert("0x52b2bf65")), "7");
+  assert.equal(nested.status, 404);
+
+  const timedOut = classifyEscrowReadError(
+    new TimeoutError({ url: "https://sepolia-rollup.arbitrum.io/rpc", body: {} }),
+    "7",
+  );
+  assert.equal(timedOut.status, 503);
+  assert.match(timedOut.error, /timed out/);
+
+  const unavailable = classifyEscrowReadError(
+    new HttpRequestError({
+      url: "https://sepolia-rollup.arbitrum.io/rpc",
+      status: 503,
+      body: {},
+      headers: new Headers(),
+    }),
+    "7",
+  );
+  assert.equal(unavailable.status, 503);
+
+  const network = classifyEscrowReadError(new TypeError("fetch failed"), "7");
+  assert.equal(network.status, 503);
+
+  // Any other revert is not proof the escrow is missing.
+  const unexpected = classifyEscrowReadError(revert("0xdeadbeef"), "7");
+  assert.equal(unexpected.status, 503);
+});
+
+test("escrow link: a pending receipt is retryable, a receipt RPC failure is 503", () => {
+  const pending = classifyReceiptError(
+    new TransactionReceiptNotFoundError({ hash: txHash }),
+  );
+  assert.equal(pending.status, 409);
+  assert.match(pending.error, /not confirmed/);
+
+  const providerDown = classifyReceiptError(
+    new TimeoutError({ url: "https://sepolia-rollup.arbitrum.io/rpc", body: {} }),
+  );
+  assert.equal(providerDown.status, 503);
 });
 
 test("escrow link: only the client can link, and only an agreed deal", () => {
@@ -433,7 +496,6 @@ test("escrow link: the creation receipt must prove this escrow", () => {
   const check = (evidence) =>
     verifyEscrowCreation({ escrowAddress, escrowId: "7", evidence });
 
-  assert.equal(check(null).ok, false);
   assert.equal(check({ ...base, status: "reverted" }).ok, false);
   assert.equal(check({ ...base, to: otherWallet }).ok, false);
   assert.equal(check({ ...base, to: null }).ok, false);
@@ -443,4 +505,202 @@ test("escrow link: the creation receipt must prove this escrow", () => {
     false,
   );
   assert.equal(check(base).ok, true);
+});
+
+// ---------------------------------------------------------------------------
+// Full link flow with mocked chain reads and a fake database write.
+// No funds, RPC endpoint or Mongo connection involved.
+// ---------------------------------------------------------------------------
+
+const creationEvidence = {
+  to: escrowAddress,
+  status: "success",
+  created: { escrowId: 7n, client: clientWallet, freelancer: freelancerWallet },
+};
+
+const linkFlow = async (deps = {}, inputs = {}) => {
+  const calls = { terms: 0, decimals: 0, evidence: 0, store: 0, escrowId: null };
+  const result = await verifyAndLinkEscrow({
+    email: "client@example.com",
+    clientEmail: "client@example.com",
+    escrowId: "7",
+    txHash,
+    clientWallet,
+    freelancerWallet,
+    dealAgreed: true,
+    existing: null,
+    terms: agreedDeal,
+    ...inputs,
+    deps: {
+      escrowAddress,
+      readTerms: async () => {
+        calls.terms += 1;
+        return { ok: true, value: onChainTerms() };
+      },
+      readDecimals: async () => {
+        calls.decimals += 1;
+        return { ok: true, value: 6 };
+      },
+      readEvidence: async (input) => {
+        calls.evidence += 1;
+        calls.escrowId = input.escrowId;
+        return { ok: true, value: creationEvidence };
+      },
+      store: async () => {
+        calls.store += 1;
+        return true;
+      },
+      ...deps,
+    },
+  });
+  return { result, calls };
+};
+
+test("escrow link: a fully verified escrow is stored exactly once", async () => {
+  const { result, calls } = await linkFlow();
+  assert.deepEqual(result, { ok: true, alreadyLinked: false });
+  assert.equal(calls.store, 1);
+  assert.equal(calls.terms, 1);
+  assert.equal(calls.decimals, 1);
+  assert.equal(calls.evidence, 1);
+  assert.equal(calls.escrowId, 7n);
+});
+
+test("escrow link: failed verification never stores a link", async () => {
+  const cases = [
+    {
+      label: "escrow does not exist",
+      deps: {
+        readTerms: async () =>
+          classifyEscrowReadError(
+            new ContractFunctionRevertedError({
+              abi: trustflowEscrowAbi,
+              data: "0x52b2bf65",
+              functionName: "getEscrow",
+            }),
+            "7",
+          ),
+      },
+      status: 404,
+    },
+    {
+      label: "RPC timeout",
+      deps: {
+        readTerms: async () =>
+          classifyEscrowReadError(
+            new TimeoutError({ url: "https://rpc.test", body: {} }),
+            "7",
+          ),
+      },
+      status: 503,
+    },
+    {
+      label: "RPC unavailable",
+      deps: {
+        readDecimals: async () =>
+          classifyEscrowReadError(
+            new HttpRequestError({
+              url: "https://rpc.test",
+              status: 502,
+              body: {},
+              headers: new Headers(),
+            }),
+            "7",
+          ),
+      },
+      status: 503,
+    },
+    {
+      label: "network failure",
+      deps: {
+        readTerms: async () =>
+          classifyEscrowReadError(new TypeError("fetch failed"), "7"),
+      },
+      status: 503,
+    },
+    {
+      label: "unexpected contract error",
+      deps: {
+        readTerms: async () =>
+          classifyEscrowReadError(
+            new ContractFunctionRevertedError({
+              abi: trustflowEscrowAbi,
+              data: "0xdeadbeef",
+              functionName: "getEscrow",
+            }),
+            "7",
+          ),
+      },
+      status: 503,
+    },
+    {
+      label: "terms do not match",
+      deps: {
+        readTerms: async () => ({
+          ok: true,
+          value: onChainTerms({ totalAmount: 1n }),
+        }),
+      },
+      status: 409,
+    },
+    {
+      label: "participants do not match",
+      deps: {
+        readTerms: async () => ({
+          ok: true,
+          value: onChainTerms({ client: otherWallet }),
+        }),
+      },
+      status: 403,
+    },
+    {
+      label: "receipt is pending",
+      deps: {
+        readEvidence: async () =>
+          classifyReceiptError(
+            new TransactionReceiptNotFoundError({ hash: txHash }),
+          ),
+      },
+      status: 409,
+    },
+    {
+      label: "receipt is for another escrow",
+      deps: {
+        readEvidence: async () => ({
+          ok: true,
+          value: {
+            ...creationEvidence,
+            created: { ...creationEvidence.created, escrowId: 8n },
+          },
+        }),
+      },
+      status: 409,
+    },
+  ];
+
+  for (const entry of cases) {
+    const { result, calls } = await linkFlow(entry.deps);
+    assert.equal(result.ok, false, entry.label);
+    assert.equal(result.status, entry.status, entry.label);
+    assert.equal(calls.store, 0, `${entry.label}: no database write`);
+  }
+});
+
+test("escrow link: retries and rejections never read the chain or write", async () => {
+  const retry = await linkFlow({}, { existing: { escrowId: "7", txHash } });
+  assert.deepEqual(retry.result, { ok: true, alreadyLinked: true });
+  assert.equal(retry.calls.terms + retry.calls.store, 0);
+
+  const notClient = await linkFlow({}, { email: "freelancer@example.com" });
+  assert.equal(notClient.result.status, 403);
+  assert.equal(notClient.calls.store, 0);
+
+  const notAgreed = await linkFlow({}, { dealAgreed: false });
+  assert.equal(notAgreed.result.status, 409);
+  assert.equal(notAgreed.calls.store, 0);
+
+  // The verified write itself can still lose a race with a changed deal.
+  const raced = await linkFlow({ store: async () => false });
+  assert.equal(raced.result.status, 409);
+  assert.match(raced.result.error, /deal changed/);
 });
