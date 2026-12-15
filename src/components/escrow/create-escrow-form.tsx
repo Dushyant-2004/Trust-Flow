@@ -101,6 +101,7 @@ export function CreateEscrowForm({ prefill }: { prefill?: EscrowPrefill }) {
   const [linkState, setLinkState] = useState<
     "idle" | "linking" | "linked" | "failed"
   >(prefill?.alreadyLinked ? "linked" : "idle");
+  const [linkError, setLinkError] = useState("");
   const linkStarted = useRef(false);
 
   const draftMetadata = useMemo(
@@ -281,7 +282,13 @@ export function CreateEscrowForm({ prefill }: { prefill?: EscrowPrefill }) {
       transaction.hash,
     )
       .then((result) => {
-        if (!cancelled) setLinkState(result.ok ? "linked" : "failed");
+        if (cancelled) return;
+        if (result.ok) {
+          setLinkState("linked");
+          return;
+        }
+        setLinkError(result.message);
+        setLinkState("failed");
       })
       .catch(() => {
         if (!cancelled) setLinkState("failed");
@@ -808,8 +815,8 @@ export function CreateEscrowForm({ prefill }: { prefill?: EscrowPrefill }) {
                   )}
                   {linkState === "failed" && (
                     <p className="text-amber-200" role="alert">
-                      The escrow exists on-chain but could not be linked to the
-                      conversation yet. Reload the conversation and try again.
+                      {linkError ||
+                        "The escrow exists on-chain but could not be linked to the conversation yet. Reload the conversation and try again."}
                     </p>
                   )}
                   <Link

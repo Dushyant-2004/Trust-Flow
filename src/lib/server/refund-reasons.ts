@@ -1,54 +1,14 @@
-import { createPublicClient, getAddress, http, isAddress } from "viem";
-import { arbitrumSepolia } from "viem/chains";
 import { getDb } from "@/lib/server/mongo";
-import { trustflowEscrowAbi } from "@/lib/web3/trustflow-escrow-abi";
-
-const DEFAULT_RPC = "https://sepolia-rollup.arbitrum.io/rpc";
-
-const configuredAddress =
-  process.env.NEXT_PUBLIC_TRUSTFLOW_ESCROW_ADDRESS?.trim();
-const escrowAddress =
-  configuredAddress && isAddress(configuredAddress)
-    ? getAddress(configuredAddress)
-    : undefined;
-
-const chainClient = createPublicClient({
-  chain: arbitrumSepolia,
-  transport: http(
-    process.env.NEXT_PUBLIC_ARBITRUM_SEPOLIA_RPC_URL?.trim() || DEFAULT_RPC,
-  ),
-});
+import { escrowContractAddress } from "@/lib/server/escrow-chain";
 
 /** The configured deployment the server reads participants from. */
-export const refundContractAddress = escrowAddress;
+export const refundContractAddress = escrowContractAddress;
+
+export { readEscrowParticipants } from "@/lib/server/escrow-chain";
 
 /** Refund explanations depend on both Mongo and a readable escrow contract. */
 export function isRefundBackendConfigured() {
-  return Boolean(escrowAddress);
-}
-
-/**
- * Reads the participants straight from the chain. Returns `undefined` when the
- * escrow does not exist or the RPC is unreachable, so callers can answer 404/503
- * without leaking which one failed.
- */
-export async function readEscrowParticipants(escrowId: bigint) {
-  if (!escrowAddress) return undefined;
-  try {
-    const escrow = await chainClient.readContract({
-      address: escrowAddress,
-      abi: trustflowEscrowAbi,
-      functionName: "getEscrow",
-      args: [escrowId],
-    });
-    return {
-      client: escrow.client,
-      freelancer: escrow.freelancer,
-      milestoneCount: escrow.milestoneCount,
-    };
-  } catch {
-    return undefined;
-  }
+  return Boolean(escrowContractAddress);
 }
 
 /**
@@ -81,9 +41,9 @@ function refundReasonId(
   milestoneId: number,
   reasonRef: string,
 ) {
-  if (!escrowAddress) throw new Error("Escrow contract address is not configured.");
+  if (!escrowContractAddress) throw new Error("Escrow contract address is not configured.");
   return [
-    escrowAddress.toLowerCase(),
+    escrowContractAddress.toLowerCase(),
     escrowId.toString(),
     milestoneId,
     reasonRef.toLowerCase(),
@@ -108,7 +68,7 @@ export async function saveRefundReason(input: {
         // Explanations are immutable: the first accepted write wins. Rewriting
         // would only change the recorded proposer, never the hashed text.
         $setOnInsert: {
-          contract: escrowAddress!.toLowerCase(),
+          contract: escrowContractAddress!.toLowerCase(),
           escrowId: input.escrowId.toString(),
           milestoneId: input.milestoneId,
           reasonRef: input.reasonRef.toLowerCase(),

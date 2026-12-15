@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  compareEscrowTerms,
+  verifyEscrowCreation,
+  verifyEscrowLinkRequest,
+} from "../src/lib/escrow-link.ts";
+import {
   DEAL_CURRENCY,
   canRespondToRequest,
   currentProposal,
@@ -230,4 +235,212 @@ test("date-only helpers round-trip with the server normalization", () => {
   assert.equal(dateInputToIso("2026-12-25"), "2026-12-25T23:59:59.999Z");
   assert.equal(dateInputToIso(""), "");
   assert.equal(dateInputToIso("not-a-date"), "");
+});
+
+// ---------------------------------------------------------------------------
+// Escrow link verification: the chain is the source of truth for the terms.
+// ---------------------------------------------------------------------------
+
+const clientWallet = "0x1111111111111111111111111111111111111111";
+const freelancerWallet = "0x2222222222222222222222222222222222222222";
+const otherWallet = "0x3333333333333333333333333333333333333333";
+const escrowAddress = "0x9999999999999999999999999999999999999999";
+const txHash = `0x${"a".repeat(64)}`;
+const upperTxHash = `0x${"A".repeat(64)}`;
+const seconds = (iso) => BigInt(Math.floor(Date.parse(iso) / 1000));
+
+const agreedMilestones = [
+  { amount: "40", deadline: "2026-12-25T23:59:59.999Z" },
+  { amount: "60", deadline: "2027-01-10T23:59:59.999Z" },
+];
+const agreedDeal = { budget: "100", milestones: agreedMilestones };
+
+const onChainTerms = (overrides = {}) => ({
+  client: clientWallet,
+  freelancer: freelancerWallet,
+  totalAmount: 100_000_000n,
+  milestones: agreedMilestones.map((milestone) => ({
+    amount: BigInt(milestone.amount) * 1_000_000n,
+    deadline: seconds(milestone.deadline),
+  })),
+  ...overrides,
+});
+
+const compare = (overrides = {}) =>
+  compareEscrowTerms({
+    deal: agreedDeal,
+    escrow: onChainTerms(),
+    decimals: 6,
+    clientWallet,
+    freelancerWallet,
+    ...overrides,
+  });
+
+const linkRequest = (overrides = {}) =>
+  verifyEscrowLinkRequest({
+    email: "client@example.com",
+    clientEmail: "client@example.com",
+    escrowId: "7",
+    txHash,
+    dealAgreed: true,
+    existing: null,
+    ...overrides,
+  });
+
+test("escrow link: matching escrow and creation receipt pass", () => {
+  assert.deepEqual(compare(), { ok: true });
+  assert.deepEqual(linkRequest(), { ok: true, alreadyLinked: false });
+
+  const evidence = {
+    to: escrowAddress,
+    status: "success",
+    created: {
+      escrowId: 7n,
+      client: clientWallet,
+      freelancer: freelancerWallet,
+    },
+  };
+  assert.deepEqual(
+    verifyEscrowCreation({ escrowAddress, escrowId: "7", evidence }),
+    { ok: true },
+  );
+});
+
+test("escrow link: a different client or freelancer is rejected", () => {
+  const wrongClient = compare({ clientWallet: otherWallet });
+  assert.equal(wrongClient.ok, false);
+  assert.equal(wrongClient.status, 403);
+
+  const wrongFreelancer = compare({ freelancerWallet: otherWallet });
+  assert.equal(wrongFreelancer.ok, false);
+  assert.equal(wrongFreelancer.status, 403);
+
+  const swappedOnChain = compare({
+    escrow: onChainTerms({ client: otherWallet }),
+  });
+  assert.equal(swappedOnChain.ok, false);
+  assert.equal(swappedOnChain.status, 403);
+});
+
+test("escrow link: total amount, count, amounts and deadlines must match", () => {
+  const total = compare({ escrow: onChainTerms({ totalAmount: 99_000_000n }) });
+  assert.equal(total.ok, false);
+  assert.equal(total.status, 409);
+  assert.match(total.error, /escrow total is 99 USDC/);
+
+  const count = compare({
+    escrow: onChainTerms({
+      totalAmount: 40_000_000n,
+      milestones: [
+        { amount: 40_000_000n, deadline: seconds(agreedMilestones[0].deadline) },
+      ],
+    }),
+  });
+  assert.equal(count.ok, false);
+  assert.equal(count.status, 409);
+  assert.match(count.error, /1 milestone but the agreement has 2/);
+
+  const amount = compare({
+    escrow: onChainTerms({
+      milestones: [
+        { amount: 40_000_000n, deadline: seconds(agreedMilestones[0].deadline) },
+        { amount: 59_000_000n, deadline: seconds(agreedMilestones[1].deadline) },
+      ],
+    }),
+  });
+  assert.equal(amount.ok, false);
+  assert.equal(amount.status, 409);
+  assert.match(amount.error, /Milestone 2 is 59 USDC/);
+
+  const deadline = compare({
+    escrow: onChainTerms({
+      milestones: [
+        { amount: 40_000_000n, deadline: seconds(agreedMilestones[0].deadline) },
+        { amount: 60_000_000n, deadline: seconds("2027-01-11T23:59:59.999Z") },
+      ],
+    }),
+  });
+  assert.equal(deadline.ok, false);
+  assert.equal(deadline.status, 409);
+  assert.match(deadline.error, /Milestone 2 is due 2027-01-11/);
+
+  const oneSecondOff = compare({
+    escrow: onChainTerms({
+      milestones: [
+        { amount: 40_000_000n, deadline: seconds(agreedMilestones[0].deadline) },
+        {
+          amount: 60_000_000n,
+          deadline: seconds(agreedMilestones[1].deadline) - 1n,
+        },
+      ],
+    }),
+  });
+  assert.equal(oneSecondOff.ok, false);
+  assert.equal(oneSecondOff.status, 409);
+});
+
+test("escrow link: a missing escrow or unreadable token is rejected", () => {
+  const missing = compare({ escrow: undefined });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.status, 409);
+
+  const noDecimals = compare({ decimals: undefined });
+  assert.equal(noDecimals.ok, false);
+  assert.equal(noDecimals.status, 503);
+});
+
+test("escrow link: only the client can link, and only an agreed deal", () => {
+  const freelancer = linkRequest({
+    email: "freelancer@example.com",
+    clientEmail: "client@example.com",
+  });
+  assert.equal(freelancer.ok, false);
+  assert.equal(freelancer.status, 403);
+
+  const notAgreed = linkRequest({ dealAgreed: false });
+  assert.equal(notAgreed.ok, false);
+  assert.equal(notAgreed.status, 409);
+
+  assert.equal(linkRequest({ escrowId: "not-a-number" }).status, 400);
+  assert.equal(linkRequest({ escrowId: "0" }).status, 400);
+  assert.equal(linkRequest({ txHash: "0x1234" }).status, 400);
+  assert.equal(linkRequest({ txHash: upperTxHash }).ok, true);
+});
+
+test("escrow link: duplicate linking is idempotent, a different escrow is not", () => {
+  const existing = { escrowId: "7", txHash };
+  assert.deepEqual(linkRequest({ existing }), { ok: true, alreadyLinked: true });
+  assert.deepEqual(linkRequest({ existing: { escrowId: "7", txHash: upperTxHash } }), {
+    ok: true,
+    alreadyLinked: true,
+  });
+
+  const otherEscrow = linkRequest({ existing: { escrowId: "8", txHash } });
+  assert.equal(otherEscrow.ok, false);
+  assert.equal(otherEscrow.status, 409);
+
+  const otherHash = linkRequest({ existing: { escrowId: "7", txHash: `0x${"b".repeat(64)}` } });
+  assert.equal(otherHash.ok, false);
+  assert.equal(otherHash.status, 409);
+});
+
+test("escrow link: the creation receipt must prove this escrow", () => {
+  const base = {
+    to: escrowAddress,
+    status: "success",
+    created: { escrowId: 7n, client: clientWallet, freelancer: freelancerWallet },
+  };
+  const check = (evidence) =>
+    verifyEscrowCreation({ escrowAddress, escrowId: "7", evidence });
+
+  assert.equal(check(null).ok, false);
+  assert.equal(check({ ...base, status: "reverted" }).ok, false);
+  assert.equal(check({ ...base, to: otherWallet }).ok, false);
+  assert.equal(check({ ...base, to: null }).ok, false);
+  assert.equal(check({ ...base, created: null }).ok, false);
+  assert.equal(
+    check({ ...base, created: { ...base.created, escrowId: 8n } }).ok,
+    false,
+  );
+  assert.equal(check(base).ok, true);
 });

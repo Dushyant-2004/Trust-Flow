@@ -1,4 +1,10 @@
 import { ObjectId } from "mongodb";
+import type { Hash } from "viem";
+import {
+  compareEscrowTerms,
+  verifyEscrowCreation,
+  verifyEscrowLinkRequest,
+} from "@/lib/escrow-link";
 import {
   MAX_DEAL_PROPOSALS,
   currentProposal,
@@ -19,18 +25,17 @@ import {
 } from "@/lib/messaging";
 import { getClientIdentity } from "@/lib/server/client-profiles";
 import { getFreelancerIdentityByUsername } from "@/lib/server/freelancer-profiles";
-import { getDb } from "@/lib/server/mongo";
 import {
-  readEscrowParticipants,
-  refundContractAddress,
-} from "@/lib/server/refund-reasons";
+  escrowContractAddress,
+  readEscrowCreationEvidence,
+  readEscrowTerms,
+  readPaymentTokenDecimals,
+} from "@/lib/server/escrow-chain";
+import { getDb } from "@/lib/server/mongo";
 
 const REQUESTS = "chat_requests";
 const CONVERSATIONS = "conversations";
 const MESSAGES = "messages";
-
-const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
-const ESCROW_ID = /^\d{1,20}$/;
 
 type ChatRequestDoc = {
   _id: ObjectId;
@@ -731,8 +736,11 @@ export async function confirmDeal(input: {
 }
 
 /**
- * Links the on-chain escrow after the client's transaction is confirmed. The
- * participants are verified against the chain, never trusted from the request.
+ * Links the on-chain escrow after the client's transaction is confirmed.
+ *
+ * Nothing is taken from the request body: the agreed terms come from Mongo and
+ * the escrow terms, payment token and creation receipt come from Arbitrum
+ * Sepolia. The link is stored only when every one of them agrees.
  */
 export async function linkEscrow(input: {
   email: string;
@@ -740,42 +748,55 @@ export async function linkEscrow(input: {
   escrowId: string;
   txHash: string;
 }): Promise<{ ok: true; deal: DealState } | Failure> {
-  if (!ESCROW_ID.test(input.escrowId)) {
-    return fail(400, "That escrow id is not valid.");
-  }
-  if (!TX_HASH.test(input.txHash)) {
-    return fail(400, "That transaction hash is not valid.");
-  }
-  if (!refundContractAddress) {
+  const doc = await findConversationFor(input.email, input.id);
+  if (!doc) return fail(404, "Conversation not found.");
+
+  const deal = toDealState(doc.deal);
+  const request = verifyEscrowLinkRequest({
+    email: input.email,
+    clientEmail: doc.clientEmail,
+    escrowId: input.escrowId,
+    txHash: input.txHash,
+    dealAgreed: isDealAgreed(deal),
+    existing: deal?.escrow
+      ? { escrowId: deal.escrow.escrowId, txHash: deal.escrow.txHash }
+      : null,
+  });
+  if (!request.ok) return request;
+  if (request.alreadyLinked) return { ok: true, deal: deal! };
+
+  const current = deal ? currentProposal(deal) : null;
+  if (!current) return fail(409, "There is no agreed proposal to link.");
+
+  if (!escrowContractAddress) {
     return fail(503, "The escrow contract is not configured on this deployment.");
   }
 
-  const doc = await findConversationFor(input.email, input.id);
-  if (!doc) return fail(404, "Conversation not found.");
-  if (doc.clientEmail !== input.email) {
-    return fail(403, "Only the client can link an escrow.");
-  }
-  const deal = toDealState(doc.deal);
-  if (!deal || !isDealAgreed(deal)) {
-    return fail(409, "Both parties must confirm the deal before an escrow is linked.");
-  }
-  if (deal.escrow) {
-    if (deal.escrow.escrowId === input.escrowId && deal.escrow.txHash === input.txHash) {
-      return { ok: true, deal };
-    }
-    return fail(409, "This conversation is already linked to another escrow.");
-  }
+  const escrowId = BigInt(input.escrowId);
+  const [terms, decimals] = await Promise.all([
+    readEscrowTerms(escrowId),
+    readPaymentTokenDecimals(),
+  ]);
 
-  const onChain = await readEscrowParticipants(BigInt(input.escrowId));
-  if (!onChain) {
-    return fail(409, "That escrow could not be read on Arbitrum Sepolia yet.");
-  }
-  if (onChain.client.toLowerCase() !== doc.clientWallet.toLowerCase()) {
-    return fail(403, "The escrow client does not match this conversation.");
-  }
-  if (onChain.freelancer.toLowerCase() !== doc.freelancerWallet.toLowerCase()) {
-    return fail(403, "The escrow freelancer does not match this conversation.");
-  }
+  const comparison = compareEscrowTerms({
+    deal: current,
+    escrow: terms,
+    decimals,
+    clientWallet: doc.clientWallet,
+    freelancerWallet: doc.freelancerWallet,
+  });
+  if (!comparison.ok) return comparison;
+
+  const evidence = await readEscrowCreationEvidence({
+    txHash: input.txHash as Hash,
+    escrowId,
+  });
+  const creation = verifyEscrowCreation({
+    escrowAddress: escrowContractAddress,
+    escrowId: input.escrowId,
+    evidence,
+  });
+  if (!creation.ok) return creation;
 
   const now = new Date();
   const updated = await (await getDb())
@@ -784,7 +805,11 @@ export async function linkEscrow(input: {
       {
         _id: doc._id,
         "deal.escrow": null,
-        "deal.status": { $in: ["agreed"] },
+        "deal.status": "agreed",
+        // Re-checks the agreed version, so a proposal that landed while the
+        // chain was read cannot be linked to older terms.
+        "deal.clientConfirmedVersion": current.version,
+        "deal.freelancerConfirmedVersion": current.version,
       },
       {
         $set: {
@@ -805,7 +830,7 @@ export async function linkEscrow(input: {
 
   await appendSystemMessage(
     doc._id,
-    `Escrow #${input.escrowId} created and linked to this agreement`,
+    `Escrow #${input.escrowId} verified and linked to this agreement`,
     "client",
   );
 
