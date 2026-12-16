@@ -38,8 +38,16 @@ export async function requireVerifiedSession(role: DbRole) {
   const session = await requireSession(role);
 
   if (session.role === "client" && isBackendConfigured()) {
-    // A lookup outage must not lock the client out of the whole workspace.
-    const profile = await getClientProfile(session.email).catch(() => null);
+    // A lookup outage must not lock the client out of the whole workspace, and
+    // must not be mistaken for "no profile": onboarding sends an existing
+    // client straight back here, which turns a flaky read into a redirect loop.
+    // Only a confirmed missing profile redirects to onboarding.
+    let profile: Awaited<ReturnType<typeof getClientProfile>> | undefined;
+    try {
+      profile = await getClientProfile(session.email);
+    } catch {
+      return session;
+    }
     if (!profile) redirect("/client/profile/create");
   }
 

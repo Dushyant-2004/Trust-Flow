@@ -13,7 +13,9 @@ export const instant = false;
 
 export default async function CreateClientProfilePage() {
   const session = await requireSession("client");
-  const existing = await getClientProfile(session.email).catch(() => null);
+  // Same rule as the read view: an outage must not present "create profile" to
+  // a client who already has one and send them back and forth.
+  const existing = await getClientProfile(session.email);
   if (existing) redirect("/client/profile");
 
   return (

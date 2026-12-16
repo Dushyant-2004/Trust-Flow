@@ -5,7 +5,11 @@ import { getDb, isBackendConfigured } from "@/lib/server/mongo";
 import { hasAuthSecret } from "@/lib/server/otp-code";
 import type { DbRole } from "@/lib/server/roles";
 
-const COOKIE_NAME = "tf_session";
+// `__Host-` keeps a compromised or sibling subdomain from writing a Domain
+// cookie that shadows this one. The prefix requires Secure + Path=/ + no
+// Domain, which the options below already guarantee in production.
+const COOKIE_NAME =
+  process.env.NODE_ENV === "production" ? "__Host-tf_session" : "tf_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60_000;
 
 type SessionDoc = {
@@ -53,6 +57,8 @@ const cookieOptions = {
 export async function createSession(input: { email: string; role: DbRole }) {
   const token = randomBytes(32).toString("hex");
   const now = new Date();
+  const store = await cookies();
+  const previous = store.get(COOKIE_NAME)?.value;
   const db = await getDb();
 
   await db.collection<SessionDoc>("sessions").insertOne({
@@ -64,7 +70,15 @@ export async function createSession(input: { email: string; role: DbRole }) {
     expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
   });
 
-  const store = await cookies();
+  // Rotate: a new token retires the one it replaces, so a copied cookie from an
+  // earlier sign-in cannot keep a second live session for the same browser.
+  if (previous && previous !== token && /^[0-9a-f]{64}$/.test(previous)) {
+    await db
+      .collection<SessionDoc>("sessions")
+      .deleteOne({ _id: hashSessionToken(previous) })
+      .catch(() => undefined);
+  }
+
   store.set(COOKIE_NAME, token, cookieOptions);
   return token;
 }

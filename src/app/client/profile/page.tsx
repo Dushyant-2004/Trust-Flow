@@ -16,7 +16,9 @@ export const instant = false;
 
 export default async function ClientProfilePage() {
   const session = await requireSession("client");
-  const profile = await getClientProfile(session.email).catch(() => null);
+  // No `.catch`: a read failure is not "no profile". Swallowing it would bounce
+  // an existing client into onboarding, which redirects straight back here.
+  const profile = await getClientProfile(session.email);
   if (!profile) redirect("/client/profile/create");
 
   return (
