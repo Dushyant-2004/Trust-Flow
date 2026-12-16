@@ -12,6 +12,7 @@ import {
   nextProposalVersion,
   type ChatMessage,
   type ChatRequestAction,
+  type ChatRequestInbox,
   type ChatRequestStatus,
   type ChatRequestSummary,
   type ConversationSummary,
@@ -52,6 +53,8 @@ type ChatRequestDoc = {
   initialMessage: string;
   status: ChatRequestStatus;
   conversationId: ObjectId | null;
+  /** When the freelancer first opened the requests page with this request pending. */
+  seenAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -258,6 +261,7 @@ export async function createChatRequest(input: {
     initialMessage: input.initialMessage,
     status: "pending",
     conversationId: null,
+    seenAt: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -297,6 +301,50 @@ export async function listFreelancerRequests(email: string) {
     .limit(50)
     .toArray();
   return docs.map(toRequestSummary);
+}
+
+/**
+ * Pending requests the freelancer has never opened. Drives the bell badge and
+ * the new-request popup; `{ seenAt: null }` also matches docs written before
+ * the field existed, so old pending requests still announce themselves once.
+ */
+export async function getFreelancerRequestInbox(
+  email: string,
+): Promise<ChatRequestInbox> {
+  const db = await getDb();
+  const docs = await db
+    .collection<ChatRequestDoc>(REQUESTS)
+    .find({ freelancerEmail: email, status: "pending", seenAt: null })
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .toArray();
+  const latest = docs[0];
+
+  return {
+    unseen: docs.length,
+    latest: latest
+      ? {
+          id: latest._id.toHexString(),
+          clientName: latest.clientName ?? "",
+          clientUsername: latest.clientUsername ?? "",
+          clientAvatarUrl: latest.clientAvatarUrl ?? "",
+          title: latest.title,
+          description: latest.description,
+          initialMessage: latest.initialMessage,
+          createdAt: latest.createdAt.toISOString(),
+        }
+      : null,
+  };
+}
+
+/** Opening the requests page acknowledges every still-pending request. */
+export async function markFreelancerRequestsSeen(email: string) {
+  await (await getDb())
+    .collection<ChatRequestDoc>(REQUESTS)
+    .updateMany(
+      { freelancerEmail: email, status: "pending", seenAt: null },
+      { $set: { seenAt: new Date() } },
+    );
 }
 
 /**

@@ -127,6 +127,21 @@ export type ChatRequestSummary = {
   conversationId: string | null;
 };
 
+/** Unseen pending requests; drives the freelancer bell and the new-request toast. */
+export type ChatRequestInbox = {
+  unseen: number;
+  latest: {
+    id: string;
+    clientName: string;
+    clientUsername: string;
+    clientAvatarUrl: string;
+    title: string;
+    description: string;
+    initialMessage: string;
+    createdAt: string;
+  } | null;
+};
+
 /** Server-derived terms handed to `/create-escrow` for a confirmed deal. */
 export type EscrowPrefill = {
   conversationId: string;

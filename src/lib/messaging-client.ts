@@ -1,6 +1,7 @@
 import type {
   ChatMessage,
   ChatRequestAction,
+  ChatRequestInbox,
   DealState,
   DealTerms,
   MessagingErrors,
@@ -18,6 +19,8 @@ type ApiBody = {
   agreed?: unknown;
   conversationId?: unknown;
   hasMore?: unknown;
+  unseen?: unknown;
+  latest?: unknown;
 };
 
 async function readJson(response: Response): Promise<ApiBody> {
@@ -105,6 +108,65 @@ export async function respondToChatRequest(
 }
 
 export type SimpleResult = { ok: true } | { ok: false; message: string };
+
+export const CHAT_REQUEST_INBOX_KEY = ["chat-request-inbox"] as const;
+
+/** Unseen pending chat requests for the freelancer bell and popup. */
+export async function fetchChatRequestInbox(): Promise<ChatRequestInbox> {
+  const response = await fetch("/api/chat-requests/inbox", {
+    cache: "no-store",
+  });
+  const body = await readJson(response);
+  if (!response.ok) {
+    throw new Error(apiError(body, "Chat requests could not be loaded."));
+  }
+  if (
+    typeof body.unseen !== "number" ||
+    !Number.isSafeInteger(body.unseen) ||
+    body.unseen < 0
+  ) {
+    throw new Error("Chat requests could not be loaded.");
+  }
+  const unseen = body.unseen;
+  const latest = body.latest;
+
+  if (latest === null || latest === undefined) {
+    if (unseen > 0) throw new Error("Chat requests could not be loaded.");
+    return { unseen, latest: null };
+  }
+  if (
+    typeof latest !== "object" ||
+    typeof (latest as { id?: unknown }).id !== "string"
+  ) {
+    throw new Error("Chat requests could not be loaded.");
+  }
+
+  const value = latest as Record<string, unknown>;
+  const text = (key: string) =>
+    typeof value[key] === "string" ? (value[key] as string) : "";
+  return {
+    unseen,
+    latest: {
+      id: value.id as string,
+      clientName: text("clientName"),
+      clientUsername: text("clientUsername"),
+      clientAvatarUrl: text("clientAvatarUrl"),
+      title: text("title"),
+      description: text("description"),
+      initialMessage: text("initialMessage"),
+      createdAt: text("createdAt"),
+    },
+  };
+}
+
+/** Marks every pending request as read once the freelancer opens the list. */
+export async function markChatRequestsSeen(): Promise<boolean> {
+  const response = await fetch("/api/chat-requests/inbox", {
+    method: "POST",
+    cache: "no-store",
+  });
+  return response.ok;
+}
 
 export type PostMessageResult =
   | { ok: true; message?: ChatMessage }

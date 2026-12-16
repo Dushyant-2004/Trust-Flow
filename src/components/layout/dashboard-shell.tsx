@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeftRight,
   ArrowUpRight,
+  Bell,
   Briefcase,
   CheckCheck,
   Clock,
@@ -24,10 +25,16 @@ import {
   X,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { ProfileBadges } from "@/components/auth/profile-badges";
 import { PreviewBanner } from "@/components/ui/preview-banner";
+import {
+  CHAT_REQUEST_INBOX_KEY,
+  fetchChatRequestInbox,
+} from "@/lib/messaging-client";
+import type { ChatRequestInbox } from "@/lib/messaging";
 import { WalletConnection } from "@/components/wallet/wallet-connection";
 
 type NavItem = {
@@ -36,6 +43,8 @@ type NavItem = {
   icon: typeof LayoutDashboard;
   /** Only highlight on the exact URL, not its child routes. */
   exact?: boolean;
+  /** Unread count shown as a bell at the end of the row. */
+  badge?: number;
 };
 
 type NavGroup = {
@@ -119,7 +128,7 @@ function NavigationLinks({
             {group.label}
           </p>
           <nav aria-label={`${group.label} navigation`} className="grid gap-1">
-            {group.items.map(({ label, href, icon: Icon, exact }) => {
+            {group.items.map(({ label, href, icon: Icon, exact, badge }) => {
               const isActive = exact
                 ? pathname === href
                 : pathname === href || pathname.startsWith(`${href}/`);
@@ -136,7 +145,16 @@ function NavigationLinks({
                   onClick={onNavigate}
                 >
                   <Icon aria-hidden="true" className="size-5" />
-                  {label}
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  {badge ? (
+                    <span
+                      aria-label={`${badge} unread chat ${badge === 1 ? "request" : "requests"}`}
+                      className="flex shrink-0 items-center gap-1 rounded-full bg-tf-accent/20 px-2 py-0.5 text-xs font-bold text-tf-accent-soft"
+                    >
+                      <Bell aria-hidden="true" className="size-3.5" />
+                      {badge}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}
@@ -160,8 +178,13 @@ function ActiveNavigationLinks({
   );
 }
 
-function SidebarContent({ variant }: { variant: "client" | "freelancer" }) {
-  const groups = navigationByVariant[variant];
+function SidebarContent({
+  groups,
+  showAddress,
+}: {
+  groups: readonly NavGroup[];
+  showAddress: boolean;
+}) {
   const account = useAccount();
   return (
     <>
@@ -198,7 +221,7 @@ function SidebarContent({ variant }: { variant: "client" | "freelancer" }) {
           <p className="mt-1 text-[15px] leading-6 text-tf-muted">
             Arbitrum Sepolia only. Never use real funds.
           </p>
-          {variant === "freelancer" && account.address && (
+          {showAddress && account.address && (
             <p className="mt-3 break-all border-t border-tf-ink/10 pt-3 font-mono text-sm text-tf-muted">
               {account.address}
             </p>
@@ -209,6 +232,73 @@ function SidebarContent({ variant }: { variant: "client" | "freelancer" }) {
   );
 }
 
+/** Popup for a freelancer when a client's chat request arrives. */
+function ChatRequestAlert({ inbox }: { inbox: ChatRequestInbox }) {
+  const [dismissedRequestId, setDismissedRequestId] = useState<string | null>(
+    null,
+  );
+  const latest = inbox.latest;
+  if (!latest || dismissedRequestId === latest.id) return null;
+
+  const clientLabel = latest.clientName
+    || (latest.clientUsername ? `@${latest.clientUsername}` : "Client");
+
+  return (
+    <div
+      aria-live="polite"
+      className="fixed bottom-5 right-5 z-40 w-[min(22rem,calc(100vw-2.5rem))] rounded-2xl border border-tf-ink/15 bg-tf-paper p-4 shadow-2xl shadow-black/40"
+      role="status"
+    >
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-tf-accent/15 text-tf-accent-soft">
+          <Bell aria-hidden="true" className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-tf-ink">
+            {inbox.unseen > 1
+              ? `${inbox.unseen} new chat requests`
+              : "New chat request"}
+          </p>
+          <p className="mt-1 truncate text-sm text-tf-ink/85">
+            Client: {clientLabel}
+          </p>
+          <p className="mt-0.5 truncate text-xs font-semibold text-tf-ink/80">
+            Proposal: {latest.title}
+          </p>
+          <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-tf-muted">
+            {latest.description || latest.initialMessage}
+          </p>
+          {latest.description && latest.initialMessage && (
+            <p className="mt-1 line-clamp-2 text-xs leading-5 text-tf-muted">
+              Message: {latest.initialMessage}
+            </p>
+          )}
+        </div>
+        <button
+          aria-label="Dismiss chat request notice"
+          className="-mr-1 -mt-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-tf-muted transition hover:bg-tf-ink/10 hover:text-tf-ink"
+          onClick={() => setDismissedRequestId(latest.id)}
+          type="button"
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      </div>
+      <Link
+        className="mt-3 flex h-10 items-center justify-center rounded-xl bg-tf-accent px-3 text-sm font-bold text-white transition hover:bg-tf-accent-soft"
+        href="/freelancer/requests"
+      >
+        Review request
+      </Link>
+    </div>
+  );
+}
+
+function ChatRequestPopup({ inbox }: { inbox: ChatRequestInbox }) {
+  const pathname = usePathname();
+  if (pathname === "/freelancer/requests") return null;
+  return <ChatRequestAlert inbox={inbox} />;
+}
+
 export function DashboardShell({
   title,
   description,
@@ -216,12 +306,37 @@ export function DashboardShell({
   variant = "client",
 }: DashboardShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const groups = navigationByVariant[variant];
+  const isFreelancer = variant === "freelancer";
+
+  const inboxQuery = useQuery({
+    queryKey: CHAT_REQUEST_INBOX_KEY,
+    queryFn: fetchChatRequestInbox,
+    enabled: isFreelancer,
+    refetchInterval: 20_000,
+    refetchOnWindowFocus: true,
+    staleTime: 10_000,
+    retry: 1,
+  });
+
+  const unseen = isFreelancer ? (inboxQuery.data?.unseen ?? 0) : 0;
+
+  const groups = useMemo(
+    () =>
+      navigationByVariant[variant].map((group) => ({
+        ...group,
+        items: group.items.map((item) =>
+          item.href === "/freelancer/requests" && unseen > 0
+            ? { ...item, badge: unseen }
+            : item,
+        ),
+      })),
+    [variant, unseen],
+  );
 
   return (
     <div className="workspace min-h-screen">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-tf-ink/10 bg-tf-paper/95 md:flex">
-        <SidebarContent variant={variant} />
+        <SidebarContent groups={groups} showAddress={isFreelancer} />
       </aside>
 
       <div className="min-h-screen md:pl-72">
@@ -284,9 +399,20 @@ export function DashboardShell({
 
         <main className="mx-auto max-w-[1440px] px-5 py-7 sm:px-8 sm:py-9">
           <PreviewBanner />
+          {isFreelancer && inboxQuery.isError && (
+            <p className="mt-4 text-sm text-red-400" role="alert">
+              Chat request notifications could not be loaded. Refresh to try again.
+            </p>
+          )}
           <div className="mt-8">{children}</div>
         </main>
       </div>
+
+      {isFreelancer && unseen > 0 && inboxQuery.data && (
+        <Suspense fallback={null}>
+          <ChatRequestPopup inbox={inboxQuery.data} />
+        </Suspense>
+      )}
     </div>
   );
 }

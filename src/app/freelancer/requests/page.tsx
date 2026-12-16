@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Inbox } from "lucide-react";
+import { ChatRequestsSeen } from "@/components/messaging/chat-requests-seen";
 import { ChatRequestActions } from "@/components/messaging/request-actions";
 import { ChatRequestStatusBadge } from "@/components/messaging/status-badge";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
@@ -28,6 +29,7 @@ export default async function FreelancerRequestsPage() {
       title="Chat Requests"
       variant="freelancer"
     >
+      <ChatRequestsSeen />
       <div className="space-y-7">
         <section className="space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-tf-muted">
