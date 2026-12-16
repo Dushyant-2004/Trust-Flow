@@ -16,7 +16,6 @@ import {
   LifeBuoy,
   MessageSquare,
   Menu,
-  Plus,
   RotateCcw,
   Settings,
   ShieldCheck,
@@ -116,7 +115,7 @@ function NavigationLinks({
     <>
       {groups.map((group) => (
         <div className="mb-6 last:mb-0" key={group.label}>
-          <p className="mb-2 px-3.5 text-sm font-semibold uppercase tracking-[0.18em] text-tf-muted">
+          <p className="mb-2 px-3.5 text-[15px] font-semibold uppercase tracking-[0.18em] text-tf-muted">
             {group.label}
           </p>
           <nav aria-label={`${group.label} navigation`} className="grid gap-1">
@@ -127,7 +126,7 @@ function NavigationLinks({
               return (
                 <Link
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-base transition ${
+                  className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-lg transition ${
                     isActive
                       ? "bg-tf-accent/15 font-semibold text-tf-ink"
                       : "text-tf-muted hover:bg-tf-ink/[0.06] hover:text-tf-ink"
@@ -175,35 +174,28 @@ function SidebarContent({ variant }: { variant: "client" | "freelancer" }) {
           <span className="flex size-10 items-center justify-center rounded-xl bg-tf-ink text-tf-paper shadow-lg shadow-black/10">
             <ShieldCheck aria-hidden="true" className="size-5" />
           </span>
-          <span className="text-base font-bold tracking-[0.18em] text-tf-ink">
+          <span className="text-lg font-bold tracking-[0.18em] text-tf-ink">
             TRUSTFLOW
           </span>
         </Link>
       </div>
       <div className="mx-4 border-t border-tf-ink/10" />
-      <div className="px-4 pt-6">
+      {/* Only the link list scrolls, so the testnet notice stays fully visible.
+          The scrollbar is hidden; the list still scrolls with the wheel/trackpad. */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Suspense fallback={<NavigationLinks groups={groups} pathname="" />}>
           <ActiveNavigationLinks groups={groups} />
         </Suspense>
-        {variant === "client" && (
-          <Link
-            className="mt-2 flex items-center justify-center gap-2 rounded-xl bg-tf-accent px-3 py-3.5 text-base font-bold text-white shadow-lg shadow-tf-accent/20 transition hover:bg-tf-accent-soft"
-            href="/create-escrow"
-          >
-            <Plus aria-hidden="true" className="size-5" />
-            Create Escrow
-          </Link>
-        )}
       </div>
-      <div className="mt-auto p-4">
+      <div className="shrink-0 p-4">
         <div className="rounded-2xl border border-tf-ink/20 bg-tf-ink/[0.06] p-4">
           <div className="flex size-9 items-center justify-center rounded-lg bg-tf-ink/15 text-tf-ink">
             <ShieldCheck aria-hidden="true" className="size-5" />
           </div>
-          <p className="mt-3 text-base font-semibold text-tf-ink">
+          <p className="mt-3 text-lg font-semibold text-tf-ink">
             Testnet preview
           </p>
-          <p className="mt-1 text-sm leading-6 text-tf-muted">
+          <p className="mt-1 text-[15px] leading-6 text-tf-muted">
             Arbitrum Sepolia only. Never use real funds.
           </p>
           {variant === "freelancer" && account.address && (
@@ -285,16 +277,6 @@ export function DashboardShell({
                     onNavigate={() => setMenuOpen(false)}
                   />
                 </Suspense>
-                {variant === "client" && (
-                  <Link
-                    className="mt-2 flex items-center justify-center gap-2 rounded-xl bg-tf-accent px-3.5 py-3 text-base font-bold text-white"
-                    href="/create-escrow"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <Plus aria-hidden="true" className="size-5" />
-                    Create Escrow
-                  </Link>
-                )}
               </motion.nav>
             )}
           </AnimatePresence>
