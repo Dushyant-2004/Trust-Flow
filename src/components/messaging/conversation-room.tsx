@@ -208,11 +208,27 @@ export function ConversationRoom({
           )}
           {messages.map((message) => {
             if (message.kind === "system") {
+              const legacyEscrowId = message.body.match(
+                /^Escrow #([1-9]\d*) verified and linked to this agreement$/,
+              )?.[1];
+              const escrowId = message.escrowId ?? legacyEscrowId;
               return (
                 <div className="flex justify-center" key={message.id}>
                   <p className="inline-flex max-w-[85%] items-center gap-1.5 rounded-full border border-tf-ink/10 bg-tf-ink/[0.05] px-3 py-1 text-center text-[10px] leading-4 text-tf-muted">
                     <ShieldAlert aria-hidden="true" className="size-3 shrink-0" />
                     {message.body} · {formatDealDate(message.createdAt)}
+                    {escrowId && (
+                      <Link
+                        className="shrink-0 font-semibold text-tf-accent-soft underline-offset-2 hover:underline"
+                        href={
+                          role === "freelancer"
+                            ? `/freelancer/active#escrow-${escrowId}`
+                            : `/escrow/${escrowId}`
+                        }
+                      >
+                        Tap to view
+                      </Link>
+                    )}
                   </p>
                 </div>
               );

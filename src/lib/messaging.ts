@@ -108,6 +108,7 @@ export type ChatMessage = {
   role: Role;
   kind: "text" | "system";
   body: string;
+  escrowId?: string;
   createdAt: string;
 };
 

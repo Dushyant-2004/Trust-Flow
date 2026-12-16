@@ -96,6 +96,7 @@ type MessageDoc = {
   senderRole: Role;
   kind: "text" | "system";
   body: string;
+  escrowId?: string;
   createdAt: Date;
   readAt: Date | null;
 };
@@ -143,6 +144,7 @@ function toMessage(doc: MessageDoc): ChatMessage {
     role: doc.senderRole,
     kind: doc.kind,
     body: doc.body,
+    ...(doc.escrowId ? { escrowId: doc.escrowId } : {}),
     createdAt: doc.createdAt.toISOString(),
   };
 }
@@ -631,6 +633,7 @@ async function appendSystemMessage(
   conversationId: ObjectId,
   body: string,
   role: Role,
+  metadata?: { escrowId: string },
 ) {
   const now = new Date();
   const db = await getDb();
@@ -640,6 +643,7 @@ async function appendSystemMessage(
     senderRole: role,
     kind: "system",
     body,
+    ...(metadata ? { escrowId: metadata.escrowId } : {}),
     createdAt: now,
     readAt: null,
   });
@@ -881,8 +885,9 @@ export async function linkEscrow(input: {
 
   await appendSystemMessage(
     doc._id,
-    `Escrow #${input.escrowId} verified and linked to this agreement`,
+    "Client created the escrow",
     "client",
+    { escrowId: input.escrowId },
   );
 
   return { ok: true, deal: toDealState(updated.deal)! };

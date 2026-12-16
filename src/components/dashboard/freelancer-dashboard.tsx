@@ -170,6 +170,18 @@ export function FreelancerDashboard({
     () => escrows.filter((escrow) => escrow.freelancer.toLowerCase() === wallet),
     [escrows, wallet],
   );
+  const visibleActiveEscrows = useMemo(
+    () => mine.filter((escrow) => escrow.status === 0 || escrow.status === 1),
+    [mine],
+  );
+
+  useEffect(() => {
+    if (section !== "active" || isLoading) return;
+    const targetId = window.location.hash.slice(1);
+    if (targetId.startsWith("escrow-")) {
+      document.getElementById(targetId)?.scrollIntoView({ block: "start" });
+    }
+  }, [section, isLoading, visibleActiveEscrows]);
 
   const briefKey = mine.map((escrow) => escrow.projectRef).join(",");
   useEffect(() => {
@@ -512,20 +524,21 @@ export function FreelancerDashboard({
             Work in progress
           </h2>
           <p className="mt-2 max-w-2xl text-base text-tf-muted">
-            Funded agreements with milestones still open. Deadlines are the
-            contract&apos;s, in UTC.
+            Created and funded agreements. Funding makes milestones actionable;
+            deadlines are the contract&apos;s, in UTC.
           </p>
         </div>
 
-        {activeEscrows.length === 0 ? (
+        {visibleActiveEscrows.length === 0 ? (
           <div className="surface-card rounded-2xl px-6 py-12 text-center">
             <p className="text-base text-tf-muted" role="status">
-              No active escrow right now. Funded projects appear here.
+              No escrow created for your wallet yet. Created and funded projects
+              appear here.
             </p>
           </div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
-            {activeEscrows.map((escrow) => {
+            {visibleActiveEscrows.map((escrow) => {
               const milestones = readMilestones(escrow);
               const paid = milestones.filter((m) => m.status === 3).length;
               const progress =
@@ -536,7 +549,8 @@ export function FreelancerDashboard({
                 escrow.totalAmount - escrow.releasedAmount - escrow.refundedAmount;
               return (
                 <article
-                  className="surface-card flex flex-col gap-5 rounded-2xl p-5 sm:p-6"
+                  className="surface-card scroll-mt-28 flex flex-col gap-5 rounded-2xl p-5 sm:p-6"
+                  id={`escrow-${escrow.id.toString()}`}
                   key={escrow.id.toString()}
                 >
                   <div className="flex items-start justify-between gap-4">
@@ -551,7 +565,11 @@ export function FreelancerDashboard({
                         Client {shortenAddress(escrow.client)}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-1 text-sm font-semibold text-emerald-200">
+                    <span
+                      className={`shrink-0 rounded-full border px-3 py-1 text-sm font-semibold ${
+                        escrowTone[escrow.status] ?? escrowTone[0]
+                      }`}
+                    >
                       {getEscrowStatus(escrow.status)}
                     </span>
                   </div>

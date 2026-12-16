@@ -246,9 +246,13 @@ export function DealPanel({
               </p>
               <Link
                 className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg bg-violet-300 px-3 text-xs font-bold text-slate-950 transition hover:bg-violet-200"
-                href={`/escrow/${escrow.escrowId}`}
+                href={
+                  role === "freelancer"
+                    ? `/freelancer/active#escrow-${escrow.escrowId}`
+                    : `/escrow/${escrow.escrowId}`
+                }
               >
-                View escrow
+                {role === "freelancer" ? "View in Active Escrows" : "View escrow"}
                 <ArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
             </div>
