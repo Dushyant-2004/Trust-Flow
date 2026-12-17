@@ -40,6 +40,15 @@ export function setTrustflowRole(next: TrustflowRole | undefined) {
   for (const listener of listeners) listener();
 }
 
-export function useTrustflowRole(): TrustflowRole | undefined {
-  return useSyncExternalStore(subscribe, read, () => undefined);
+export function useTrustflowRole(
+  serverRole?: TrustflowRole,
+): TrustflowRole | undefined {
+  const stored = useSyncExternalStore(
+    subscribe,
+    read,
+    () => serverRole,
+  );
+  // A session role resolved on the server is authoritative; a stale
+  // sessionStorage preference must not override it or trigger a redirect.
+  return serverRole ?? stored;
 }

@@ -61,6 +61,7 @@ import {
 } from "@/lib/web3/use-trustflow-contract";
 import {
   useTrustflowRole,
+  type TrustflowRole,
 } from "@/lib/web3/use-trustflow-role";
 import { shortenAddress } from "@/lib/web3/wallet-utils";
 import { getContractReadErrorMessage } from "@/lib/web3/transaction-errors";
@@ -124,11 +125,17 @@ const attentionCopy: Record<
   },
 };
 
-export function DashboardOverview({ section }: { section?: ClientSection }) {
+export function DashboardOverview({
+  section,
+  initialRole,
+}: {
+  section?: ClientSection;
+  initialRole?: TrustflowRole;
+}) {
   const account = useAccount();
   const { escrows, isLoading, isError, error, refetch } = useUserEscrows();
   const paymentToken = usePaymentToken();
-  const role = useTrustflowRole();
+  const role = useTrustflowRole(initialRole);
   const gate = useRoleGate(role);
   const router = useRouter();
   const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
@@ -306,6 +313,18 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
         >
           Choose a role
         </Link>
+      </div>
+    );
+  }
+
+  if (!isHydrated) {
+    return (
+      <div
+        aria-busy="true"
+        className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85"
+        role="status"
+      >
+        Checking your wallet…
       </div>
     );
   }
@@ -543,6 +562,14 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 "The configured RPC did not return the contract's event history. Escrow balances and milestone states above are still read from contract state.",
               )}
             </div>
+          ) : timeline.isLoading ? (
+            <div
+              aria-busy="true"
+              className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85"
+              role="status"
+            >
+              Loading on-chain activity from Arbitrum Sepolia…
+            </div>
           ) : events.length === 0 ? (
             <div className="surface-card rounded-2xl px-6 py-12 text-center">
               <p className="text-base text-tf-muted" role="status">
@@ -626,6 +653,14 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 timeline.error,
                 "Transaction history is unavailable from the configured RPC.",
               )}
+            </div>
+          ) : timeline.isLoading ? (
+            <div
+              aria-busy="true"
+              className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85"
+              role="status"
+            >
+              Loading transactions from Arbitrum Sepolia…
             </div>
           ) : events.length === 0 ? (
             <div className="surface-card rounded-2xl px-6 py-12 text-center">
@@ -1024,6 +1059,14 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 "The configured RPC did not return the contract's event history, so transactions cannot be listed. Escrow balances are still read from contract state.",
               )}
             </div>
+          ) : timeline.isLoading ? (
+            <div
+              aria-busy="true"
+              className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85"
+              role="status"
+            >
+              Loading transactions from Arbitrum Sepolia…
+            </div>
           ) : events.length === 0 ? (
             <div className="surface-card rounded-2xl px-6 py-12 text-center">
               <History
@@ -1115,7 +1158,11 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 </span>
               </div>
               <p className="mt-4 text-2xl font-semibold tracking-tight text-tf-ink">
-                {timeline.isError ? "—" : String(refundRows.length)}
+                {timeline.isLoading
+                  ? "…"
+                  : timeline.isError
+                    ? "—"
+                    : String(refundRows.length)}
               </p>
               <p className="mt-1 text-sm text-tf-muted">
                 Completed refunds and reclaims
@@ -1132,6 +1179,14 @@ export function DashboardOverview({ section }: { section?: ClientSection }) {
                 timeline.error,
                 "The configured RPC did not return refund events. The total above is still read from contract state.",
               )}
+            </div>
+          ) : timeline.isLoading ? (
+            <div
+              aria-busy="true"
+              className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85"
+              role="status"
+            >
+              Loading refund events from Arbitrum Sepolia…
             </div>
           ) : refundRows.length === 0 ? (
             <div className="surface-card rounded-2xl px-6 py-12 text-center">

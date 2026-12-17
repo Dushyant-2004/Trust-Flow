@@ -53,7 +53,10 @@ import {
   useTrustflowTransactions,
   useUserEscrows,
 } from "@/lib/web3/use-trustflow-contract";
-import { useTrustflowRole } from "@/lib/web3/use-trustflow-role";
+import {
+  useTrustflowRole,
+  type TrustflowRole,
+} from "@/lib/web3/use-trustflow-role";
 import { shortenAddress } from "@/lib/web3/wallet-utils";
 import { getContractReadErrorMessage } from "@/lib/web3/transaction-errors";
 
@@ -144,12 +147,14 @@ export type FreelancerSection =
 
 export function FreelancerDashboard({
   section,
+  initialRole,
 }: {
   section?: FreelancerSection;
+  initialRole?: TrustflowRole;
 }) {
   const router = useRouter();
   const account = useAccount();
-  const role = useTrustflowRole();
+  const role = useTrustflowRole(initialRole);
   const isHydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
 
   useEffect(() => {
@@ -277,6 +282,18 @@ export function FreelancerDashboard({
         >
           Choose a role
         </Link>
+      </div>
+    );
+  }
+
+  if (!isHydrated) {
+    return (
+      <div
+        aria-busy="true"
+        className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85"
+        role="status"
+      >
+        Checking your wallet…
       </div>
     );
   }
@@ -768,6 +785,14 @@ export function FreelancerDashboard({
               "The configured RPC did not return the contract's event history, so payment receipts cannot be listed. Escrow balances above are still read from contract state.",
             )}
           </div>
+        ) : timeline.isLoading ? (
+          <div
+            aria-busy="true"
+            className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85"
+            role="status"
+          >
+            Loading payment history from Arbitrum Sepolia…
+          </div>
         ) : payments.length === 0 ? (
           <div className="surface-card rounded-2xl px-6 py-12 text-center">
             <History
@@ -851,7 +876,15 @@ export function FreelancerDashboard({
           </h2>
         </div>
 
-        {events.length === 0 ? (
+        {timeline.isLoading ? (
+          <div
+            aria-busy="true"
+            className="surface-card animate-pulse rounded-2xl p-8 text-base text-tf-ink/85"
+            role="status"
+          >
+            Loading on-chain activity from Arbitrum Sepolia…
+          </div>
+        ) : events.length === 0 ? (
           <div className="surface-card rounded-2xl px-6 py-12 text-center">
             <p className="text-base text-tf-muted" role="status">
               No activity recorded yet. Funding, submissions and approvals appear

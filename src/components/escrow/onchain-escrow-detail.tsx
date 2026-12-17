@@ -50,6 +50,7 @@ import { trustflowChain } from "@/lib/web3/config";
 
 type OnchainEscrowDetailProps = {
   escrowId: string;
+  dashboardHref?: string;
 };
 
 type RefundReveal = {
@@ -60,7 +61,10 @@ type RefundReveal = {
   proposer?: string;
 };
 
-export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDetailProps) {
+export function OnchainEscrowDetail({
+  escrowId: rawEscrowId,
+  dashboardHref = "/dashboard",
+}: OnchainEscrowDetailProps) {
   const escrowId =
     /^[1-9]\d*$/.test(rawEscrowId) ? BigInt(rawEscrowId) : undefined;
   const account = useAccount();
@@ -462,7 +466,7 @@ export function OnchainEscrowDetail({ escrowId: rawEscrowId }: OnchainEscrowDeta
     <div className="space-y-6">
       <Link
         className="inline-flex items-center gap-2 text-sm font-medium text-slate-400 transition hover:text-white"
-        href="/dashboard"
+        href={dashboardHref}
       >
         ← Back to dashboard
       </Link>

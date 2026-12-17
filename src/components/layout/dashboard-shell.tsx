@@ -25,7 +25,13 @@ import {
   X,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { Suspense, useMemo, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { ProfileBadges } from "@/components/auth/profile-badges";
@@ -178,6 +184,8 @@ function ActiveNavigationLinks({
   );
 }
 
+const subscribeNoop = () => () => {};
+
 function SidebarContent({
   groups,
   showAddress,
@@ -186,6 +194,11 @@ function SidebarContent({
   showAddress: boolean;
 }) {
   const account = useAccount();
+  const isHydrated = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
   return (
     <>
       <div className="px-6 py-6">
@@ -221,7 +234,7 @@ function SidebarContent({
           <p className="mt-1 text-[15px] leading-6 text-tf-muted">
             Arbitrum Sepolia only. Never use real funds.
           </p>
-          {showAddress && account.address && (
+          {showAddress && isHydrated && account.address && (
             <p className="mt-3 break-all border-t border-tf-ink/10 pt-3 font-mono text-sm text-tf-muted">
               {account.address}
             </p>

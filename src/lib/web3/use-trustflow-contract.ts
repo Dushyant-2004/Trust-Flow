@@ -273,8 +273,7 @@ export function useEscrowDetails(escrowId: bigint | undefined) {
   const refetchEscrow = escrowQuery.refetch;
   const refetchMilestones = milestonesQuery.refetch;
   const refetch = useCallback(async () => {
-    await refetchEscrow();
-    await refetchMilestones();
+    await Promise.all([refetchEscrow(), refetchMilestones()]);
   }, [refetchEscrow, refetchMilestones]);
 
   return {
@@ -294,7 +293,7 @@ export function usePaymentToken() {
     address: trustflowReadAddress,
     abi: trustflowEscrowAbi,
     functionName: "paymentToken",
-    query: { enabled: contractEnabled },
+    query: { enabled: contractEnabled, staleTime: Number.POSITIVE_INFINITY },
   });
   const tokenAddress = tokenQuery.data;
   const tokenReadAddress = tokenAddress ?? zeroAddress;
@@ -303,13 +302,13 @@ export function usePaymentToken() {
     address: tokenReadAddress,
     abi: paymentTokenAbi,
     functionName: "decimals",
-    query: { enabled: tokenEnabled },
+    query: { enabled: tokenEnabled, staleTime: Number.POSITIVE_INFINITY },
   });
   const symbolQuery = useReadContract({
     address: tokenReadAddress,
     abi: paymentTokenAbi,
     functionName: "symbol",
-    query: { enabled: tokenEnabled },
+    query: { enabled: tokenEnabled, staleTime: Number.POSITIVE_INFINITY },
   });
   const balanceQuery = useReadContract({
     address: tokenReadAddress,
@@ -429,9 +428,11 @@ export function useUserEscrows() {
       nextIdQuery.isError || escrowsQuery.isError || milestonesQuery.isError,
     error: nextIdQuery.error ?? escrowsQuery.error ?? milestonesQuery.error,
     refetch: async () => {
-      await nextIdQuery.refetch();
-      await escrowsQuery.refetch();
-      await milestonesQuery.refetch();
+      await Promise.all([
+        nextIdQuery.refetch(),
+        escrowsQuery.refetch(),
+        milestonesQuery.refetch(),
+      ]);
     },
   };
 }

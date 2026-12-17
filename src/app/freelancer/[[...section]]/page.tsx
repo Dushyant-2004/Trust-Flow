@@ -57,7 +57,7 @@ export default async function FreelancerPage({
   params: Promise<{ section?: string[] }>;
 }) {
   const { section } = await params;
-  await requireVerifiedSession("freelancer");
+  const session = await requireVerifiedSession("freelancer");
   const key = section?.[0];
   if (key && !isSection(key)) notFound();
   const current = key && isSection(key) ? key : undefined;
@@ -70,7 +70,7 @@ export default async function FreelancerPage({
       variant="freelancer"
     >
       <SessionWalletGuard>
-        <FreelancerDashboard section={current} />
+        <FreelancerDashboard initialRole={session.role} section={current} />
       </SessionWalletGuard>
     </DashboardShell>
   );

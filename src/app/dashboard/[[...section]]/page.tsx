@@ -57,7 +57,7 @@ export default async function DashboardPage({
   params: Promise<{ section?: string[] }>;
 }) {
   const { section } = await params;
-  await requireVerifiedSession("client");
+  const session = await requireVerifiedSession("client");
   const key = section?.[0];
   if (key && !isSection(key)) notFound();
   const current = key && isSection(key) ? key : undefined;
@@ -66,7 +66,7 @@ export default async function DashboardPage({
   return (
     <DashboardShell description={meta.description} title={meta.title}>
       <SessionWalletGuard>
-        <DashboardOverview section={current} />
+        <DashboardOverview initialRole={session.role} section={current} />
       </SessionWalletGuard>
     </DashboardShell>
   );
