@@ -173,7 +173,7 @@
   border: 1px solid oklch(1 0 0 / 8%);
 }
 
-/* Landing page palette — one place for both themes. */
+/* Landing page palette — fixed dark; there is no theme switcher. */
 [data-home-theme="dark"] {
   --home-bg: #06120f;
   --home-fg: #f4f1e8;
@@ -184,18 +184,6 @@
   --home-tint: rgba(94, 234, 212, 0.08);
   --home-cta-bg: #f4f1e8;
   --home-cta-fg: #06120f;
-}
-
-[data-home-theme="light"] {
-  --home-bg: #f1eee5;
-  --home-fg: #1a1f1c;
-  --home-accent: #0e6b61;
-  --home-muted: #5d6660;
-  --home-panel: #e9e4d8;
-  --home-line: rgba(26, 31, 28, 0.16);
-  --home-tint: rgba(14, 107, 97, 0.09);
-  --home-cta-bg: #1a1f1c;
-  --home-cta-fg: #f5f2ea;
 }
 
 /* Dashboard / workspace shell: dark app surface. */

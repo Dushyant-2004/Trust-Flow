@@ -70,7 +70,7 @@ export function ChatRequestForm({
         setBanner(result.message);
         return;
       }
-      router.push("/dashboard/messages?sent=1");
+      router.push("/dashboard/requests?sent=1");
     } catch {
       setBanner("The chat request could not be sent. Try again.");
     } finally {

@@ -1,9 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight, Briefcase, Laptop } from "lucide-react";
 import { SignInDialog } from "@/components/auth/sign-in-dialog";
-import { type TrustflowRole } from "@/lib/web3/use-trustflow-role";
+import { fetchSession } from "@/lib/auth/client";
+import { resolvePostAuthPath } from "@/lib/auth/destination";
+import {
+  setTrustflowRole,
+  type TrustflowRole,
+} from "@/lib/web3/use-trustflow-role";
 
 const roles: { value: TrustflowRole; label: string; description: string; icon: typeof Briefcase }[] = [
   {
@@ -26,8 +32,34 @@ const roles: { value: TrustflowRole; label: string; description: string; icon: t
  * from the escrow record, never from the role picked here.
  */
 export function RoleChooser() {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<TrustflowRole>();
+  const [checking, setChecking] = useState<TrustflowRole>();
+
+  const chooseRole = async (value: TrustflowRole) => {
+    if (checking) return;
+    setChecking(value);
+    try {
+      const session = await fetchSession();
+      if (
+        session.authenticated &&
+        session.role === value &&
+        session.emailVerified &&
+        session.walletVerified
+      ) {
+        setTrustflowRole(value);
+        router.push(await resolvePostAuthPath(value));
+        return;
+      }
+    } catch {
+      // Session lookup failed; fall back to the onboarding dialog.
+    } finally {
+      setChecking(undefined);
+    }
+    setRole(value);
+    setOpen(true);
+  };
 
   return (
     <>
@@ -55,12 +87,10 @@ export function RoleChooser() {
           <div className="mt-8 grid gap-4 md:grid-cols-2">
             {roles.map(({ value, label, description, icon: Icon }) => (
               <button
+                disabled={Boolean(checking)}
                 key={value}
                 type="button"
-                onClick={() => {
-                  setRole(value);
-                  setOpen(true);
-                }}
+                onClick={() => void chooseRole(value)}
                 className="group flex items-start gap-4 rounded-2xl border border-[var(--home-line)] bg-[var(--home-panel)] p-6 text-left transition-colors hover:border-[var(--home-accent)] hover:bg-[var(--home-tint)] focus-visible:border-[var(--home-accent)] focus-visible:outline-none"
               >
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-[var(--home-line)] text-[var(--home-accent)] transition-colors group-hover:border-[var(--home-accent)] group-hover:bg-[var(--home-tint)]">

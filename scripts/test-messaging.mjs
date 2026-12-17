@@ -27,6 +27,7 @@ import {
   isDealEscrowed,
   isObjectId,
   nextProposalVersion,
+  partitionConversations,
   toDateInputValue,
   validateChatRequestInput,
   validateDealTerms,
@@ -226,6 +227,18 @@ test("agreement requires both confirmations on the current version", () => {
     escrow: { escrowId: "3", txHash: "0x".padEnd(66, "a"), linkedAt: new Date().toISOString() },
   });
   assert.equal(isDealEscrowed(escrowed), true);
+});
+
+test("escrowed conversations move to chat history, others stay active", () => {
+  const rows = [
+    { id: "a", dealStatus: null },
+    { id: "b", dealStatus: "escrowed" },
+    { id: "c", dealStatus: "negotiating" },
+    { id: "d", dealStatus: "agreed" },
+  ];
+  const { active, history } = partitionConversations(rows);
+  assert.deepEqual(active.map((row) => row.id), ["a", "c", "d"]);
+  assert.deepEqual(history.map((row) => row.id), ["b"]);
 });
 
 test("request transitions, action guards and id formats", () => {

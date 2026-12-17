@@ -15,15 +15,9 @@ import {
   Wallet,
 } from "lucide-react";
 import { GoogleSignIn } from "@/components/auth/google-sign-in";
-import {
-  sendOtp,
-  verifyGoogle,
-  verifyOtp,
-  verifyWallet,
-} from "@/lib/auth/client";
+import { sendOtp, verifyGoogle, verifyOtp, verifyWallet } from "@/lib/auth/client";
+import { resolvePostAuthPath } from "@/lib/auth/destination";
 import { useAuthSession } from "@/lib/auth/use-session";
-import { fetchClientProfile } from "@/lib/client-profile-client";
-import { fetchFreelancerProfile } from "@/lib/freelancer-profile-client";
 import { requestRoleChallenge } from "@/lib/web3/role-claims";
 import {
   setTrustflowRole,
@@ -313,32 +307,8 @@ export function OnboardingFlow({
     if (!finalRole || continueBusy) return;
     setTrustflowRole(finalRole);
 
-    if (finalRole === "freelancer") {
-      // New freelancers set up a profile before the dashboard. If the lookup
-      // fails, the profile page still shows setup or the saved profile.
-      setContinueBusy(true);
-      let destination = "/freelancer/profile";
-      try {
-        const existing = await fetchFreelancerProfile();
-        if (existing) destination = "/freelancer";
-      } catch {
-        // keep the profile page as the safe destination
-      }
-      onDone?.();
-      router.push(destination);
-      return;
-    }
-
-    // Clients need a public profile before anything can be shared with a
-    // freelancer; the dashboard itself redirects here as a fallback.
     setContinueBusy(true);
-    let destination = "/client/profile/create";
-    try {
-      const existing = await fetchClientProfile();
-      if (existing) destination = "/dashboard";
-    } catch {
-      // keep profile creation as the safe destination
-    }
+    const destination = await resolvePostAuthPath(finalRole);
     onDone?.();
     router.push(destination);
   };

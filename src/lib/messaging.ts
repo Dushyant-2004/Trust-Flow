@@ -103,6 +103,16 @@ export type ConversationSummary = {
   hasAgreedDeal: boolean;
 };
 
+/** Escrowed deals are finished, so their threads move to Chat History. */
+export function partitionConversations(conversations: ConversationSummary[]) {
+  const active: ConversationSummary[] = [];
+  const history: ConversationSummary[] = [];
+  for (const conversation of conversations) {
+    (conversation.dealStatus === "escrowed" ? history : active).push(conversation);
+  }
+  return { active, history };
+}
+
 export type ChatMessage = {
   id: string;
   role: Role;

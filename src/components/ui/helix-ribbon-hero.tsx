@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { toggleHomeTheme, useHomeTheme } from "@/lib/use-home-theme"
 
 /**
  * HelixRibbonHero — a portfolio hero on a flat colour field. The name lands
@@ -176,9 +175,6 @@ const CSS = [
   ".hrh-links{justify-self:center;display:flex;align-items:center;gap:clamp(22px,2.8vw,48px);white-space:nowrap}",
   ".hrh-actions{justify-self:end;display:flex;align-items:center;gap:clamp(16px,2vw,28px);white-space:nowrap}",
   ".hrh-signin{font-weight:700}",
-  ".hrh-theme{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:10px;border:1px solid var(--home-line,rgba(244,241,232,.22));background:transparent;color:inherit;cursor:pointer;transition:border-color .2s ease,background .2s ease,color .2s ease}",
-  ".hrh-theme:hover{border-color:var(--home-accent,#5eead4);color:var(--home-accent,#5eead4);background:var(--home-tint,rgba(94,234,212,.08))}",
-  ".hrh-theme:focus-visible{outline:2px solid var(--home-accent,#5eead4);outline-offset:2px}",
   ".hrh-nav .hrh-cta{display:inline-flex;align-items:center;height:46px;padding:0 24px;border-radius:10px;background:var(--home-cta-bg,#f4f1e8);color:var(--home-cta-fg,#06120f);font-size:18px;font-weight:700;transition:transform .2s ease,background .2s ease}",
   ".hrh-nav .hrh-cta:hover{opacity:1;background:#ffffff;transform:translateY(-1px)}",
   ".hrh-menu{position:relative;display:flex;align-items:center}",
@@ -224,30 +220,6 @@ const CSS = [
   ".hrh-detail-panel p{margin:12px 0 0;font-size:15px;line-height:1.6;color:#a9c3b9}",
   ".hrh-detail-close{position:absolute;top:14px;right:14px;width:36px;height:36px;padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:inherit;font-size:20px;line-height:1;cursor:pointer}",
   ".hrh-detail-close:hover{background:rgba(255,255,255,.16)}",
-  "[data-home-theme=light] .hrh-stage::before{background:radial-gradient(circle,rgba(26,31,28,.11) 1px,transparent 1.4px) 0 0/26px 26px,radial-gradient(62% 52% at 14% 6%,rgba(13,148,136,.30),transparent 62%),radial-gradient(56% 50% at 88% 94%,rgba(217,119,6,.22),transparent 66%),radial-gradient(44% 40% at 84% 12%,rgba(20,184,166,.18),transparent 60%),radial-gradient(120% 80% at 50% 120%,rgba(26,31,28,.10),transparent 70%),linear-gradient(180deg,#f1eee5 0%,#ece7da 46%,#e3dccb 100%)}",
-  "[data-home-theme=light] .hrh-port{background:#e2dccd}",
-  "[data-home-theme=light] .hrh-nav .hrh-cta:hover{background:#2a322d}",
-  "[data-home-theme=light] .hrh-drop{background:#faf7f0;border-color:rgba(26,31,28,.14);box-shadow:0 24px 48px rgba(26,31,28,.16)}",
-  "[data-home-theme=light] .hrh-drop a:hover{background:rgba(14,107,97,.09)}",
-  "[data-home-theme=light] .hrh-drop-title{color:#1a1f1c}",
-  "[data-home-theme=light] .hrh-drop-desc{color:#5d6660}",
-  "[data-home-theme=light] .hrh-mobile summary{border-color:rgba(26,31,28,.24)}",
-  "[data-home-theme=light] .hrh-mobile summary:hover,[data-home-theme=light] .hrh-mobile[open] summary{border-color:#0e6b61;color:#0e6b61}",
-  "[data-home-theme=light] .hrh-mobile-panel{background:#faf7f0;border-color:rgba(26,31,28,.14);box-shadow:0 24px 48px rgba(26,31,28,.16)}",
-  "[data-home-theme=light] .hrh-mobile-panel a:hover{background:rgba(14,107,97,.09)}",
-  "[data-home-theme=light] .hrh-mobile-group{color:#5d6660}",
-  "[data-home-theme=light] .hrh-facts{border-top-color:rgba(26,31,28,.16)}",
-  "[data-home-theme=light] .hrh-facts dt{color:#5d6660}",
-  "[data-home-theme=light] .hrh-facts dd{color:#0e6b61}",
-  "[data-home-theme=light] .hrh-card-img{background:#faf7f0;border-color:rgba(26,31,28,.14)}",
-  "[data-home-theme=light] .hrh-card:hover .hrh-card-img,[data-home-theme=light] .hrh-card:focus-visible .hrh-card-img{box-shadow:0 0 0 2px #0e6b61,0 18px 36px rgba(26,31,28,.2)}",
-  "[data-home-theme=light] .hrh-detail{background:rgba(241,238,229,.86)}",
-  "[data-home-theme=light] .hrh-detail-panel{background:#faf7f0;border-color:rgba(26,31,28,.14);box-shadow:0 30px 60px rgba(26,31,28,.2);color:#1a1f1c}",
-  "[data-home-theme=light] .hrh-detail-panel img{border-color:rgba(26,31,28,.12)}",
-  "[data-home-theme=light] .hrh-detail-index{color:#0e6b61}",
-  "[data-home-theme=light] .hrh-detail-panel p{color:#5d6660}",
-  "[data-home-theme=light] .hrh-detail-close{border-color:rgba(26,31,28,.2);background:rgba(26,31,28,.05)}",
-  "[data-home-theme=light] .hrh-detail-close:hover{background:rgba(26,31,28,.12)}",
   ".hrh-orbit-title{position:absolute;left:50%;top:50%;z-index:120;width:min(780px,84vw);text-align:center;pointer-events:none;opacity:0;transform:translate(-50%,-50%)}",
   ".hrh-orbit-title p{margin:0}",
   ".hrh-orbit-eyebrow{font-size:clamp(14px,1.35vw,21px);font-weight:800;letter-spacing:.3em;color:var(--home-accent,#5eead4)}",
@@ -304,13 +276,8 @@ export default function HelixRibbonHero({
   const gridRef = React.useRef(null as HTMLDivElement | null)
   // The ribbon's lower end leaves the screen last, while the grid lands, so
   // the grid's six sit at its upper end and are gone before their tiles arrive.
-  const theme = useHomeTheme()
-  // Each illustration ships a light twin (<name>-light.svg) for the light theme.
-  const withTheme = (src: string) =>
-    theme === "light" && src.endsWith(".svg") ? src.replace(/\.svg$/, "-light.svg") : src
-  const themed = projects.map((project) => ({ ...project, src: withTheme(project.src) }))
-  const ribbon = themed.slice(0, 12).reverse()
-  const tiles = themed.slice(0, 6)
+  const ribbon = projects.slice(0, 12).reverse()
+  const tiles = projects.slice(0, 6)
   const [ready, setReady] = React.useState(false)
   const [reduced] = React.useState(prefersReduced)
   const [selected, setSelected] = React.useState<number | null>(null)
@@ -723,7 +690,7 @@ export default function HelixRibbonHero({
               {letters(restWords.trimStart(), 0.08 + (firstWord.length + 1) * 0.045)}
             </h1>
             <div ref={portRef} className="hrh-port">
-              <img src={withTheme(portrait)} alt={portraitAlt} width={480} height={600} style={{ maxWidth: "none" }} draggable={false} />
+              <img src={portrait} alt={portraitAlt} width={480} height={600} style={{ maxWidth: "none" }} draggable={false} />
             </div>
             <div ref={l2Ref} className="hrh-line" aria-hidden="true">
               {letters(name, 0.3)}
@@ -859,24 +826,6 @@ export default function HelixRibbonHero({
                 <a className="hrh-signin" href={signIn.href}>{signIn.label}</a>
               )
             ) : null}
-            <button
-              type="button"
-              className="hrh-theme"
-              onClick={toggleHomeTheme}
-              aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-              title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-            >
-              {theme === "light" ? (
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
-                </svg>
-              ) : (
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-                </svg>
-              )}
-            </button>
             <details className="hrh-mobile">
               <summary aria-label="Open navigation menu">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">

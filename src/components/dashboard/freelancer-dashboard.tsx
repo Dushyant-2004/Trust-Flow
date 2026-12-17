@@ -392,7 +392,6 @@ export function FreelancerDashboard({
     },
   ];
 
-  const activeEscrows = mine.filter((escrow) => escrow.status === 1);
   const payable = mine.flatMap((escrow) =>
     escrow.status === 1
       ? readMilestones(escrow)
@@ -664,7 +663,7 @@ export function FreelancerDashboard({
         </div>
 
         <SubmitMilestonePanel
-          escrows={activeEscrows}
+          escrows={visibleActiveEscrows}
           decimals={paymentToken.decimals}
           money={money}
           notes={notes}
@@ -1047,8 +1046,9 @@ function SubmitMilestonePanel({
   const [localError, setLocalError] = useState("");
 
   const escrow = escrows.find((item) => item.id.toString() === escrowId);
+  const funded = escrow?.status === 1;
   const eligible = useMemo(() => {
-    if (!escrow) return [];
+    if (!escrow || escrow.status !== 1) return [];
     return readMilestones(escrow).filter(
       (milestone) =>
         milestone.status === 0 &&
@@ -1133,7 +1133,7 @@ function SubmitMilestonePanel({
               </span>
               <select
                 className="h-12 w-full rounded-xl border border-tf-ink/15 bg-tf-ink/[0.05] px-3 text-base text-tf-ink outline-none focus:border-tf-accent/60 disabled:opacity-60"
-                disabled={!escrow}
+                disabled={!escrow || !funded}
                 onChange={(event) => {
                   setMilestoneId(event.target.value);
                   setReviewing(false);
@@ -1146,7 +1146,11 @@ function SubmitMilestonePanel({
                 value={milestoneId}
               >
                 <option value="">
-                  {escrow ? "Select an eligible milestone" : "Pick an escrow first"}
+                  {!escrow
+                    ? "Pick an escrow first"
+                    : funded
+                      ? "Select an eligible milestone"
+                      : "Waiting for the client to fund this escrow"}
                 </option>
                 {eligible.map((item) => (
                   <option key={item.index} value={String(item.index)}>
@@ -1158,7 +1162,13 @@ function SubmitMilestonePanel({
             </label>
           </div>
 
-          {escrow && eligible.length === 0 && (
+          {escrow && !funded && (
+            <p className="text-base leading-6 text-amber-200/90">
+              This escrow is waiting for the client to fund it. Milestones unlock
+              for submission once it is funded.
+            </p>
+          )}
+          {funded && eligible.length === 0 && (
             <p className="text-base leading-6 text-amber-200/90">
               Every milestone here is already submitted, paid, in refund, or past
               its on-chain deadline.

@@ -2,7 +2,6 @@ import { BookOpen, ExternalLink, Wallet } from "lucide-react";
 import type { HelixProject } from "@/components/ui/helix-ribbon-hero";
 import { LandingHero } from "@/components/landing/landing-hero";
 import { RoleChooser } from "@/components/landing/role-chooser";
-import { HomeTheme } from "@/components/landing/home-theme";
 
 const steps: HelixProject[] = [
   {
@@ -48,7 +47,7 @@ const projects: HelixProject[] = [...steps, ...steps];
 
 export default function Home() {
   return (
-    <HomeTheme>
+    <main className="w-full" data-home-theme="dark">
       <LandingHero
         brand="TRUSTFLOW"
         greeting="Welcome to"
@@ -90,7 +89,7 @@ export default function Home() {
       />
       <RoleChooser />
       <SiteFooter />
-    </HomeTheme>
+    </main>
   );
 }
 

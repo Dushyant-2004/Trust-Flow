@@ -75,6 +75,7 @@ const clientNavigation: NavGroup[] = [
       { label: "Transactions", href: "/dashboard/transactions", icon: ArrowLeftRight },
       { label: "Refund History", href: "/dashboard/refunds", icon: RotateCcw },
       { label: "Messages", href: "/dashboard/messages", icon: MessageSquare },
+      { label: "Chat Requests", href: "/dashboard/requests", icon: Inbox },
     ],
   },
   {
